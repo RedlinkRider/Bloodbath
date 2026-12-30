@@ -42,9 +42,11 @@ Read [Start here](dev-docs/00_START.md) before any work. It lists which document
 
 ### Commits
 
+Every commit must be small and clear enough for a person to understand in one sitting. Follow the [size limits](dev-docs/engineering-standards.md#size): at most 300 changed lines of production code, or up to 800 with a stated reason.
+
 1. **Plan first.** If a task needs more than one commit, state the series before writing code: one concern and a rough size each.
-2. **Stage exactly one commit** when it is complete. Name the files; never use `git add .`.
-3. **Hand it over** with the checks run, the number of changed lines, and a [Conventional Commits](dev-docs/engineering-standards.md#message) message, such as `feat(rff): read the archive directory`.
+2. **Stage exactly one commit** when it is complete, and stop there until it is committed. Name the files; never use `git add .`.
+3. **Hand it over** with the checks run, the changed lines of production code, tests and documentation, the number of files, and a [Conventional Commits](dev-docs/engineering-standards.md#message) message, such as `feat(rff): read the archive directory`.
 4. **Wait for the owner's approval** before committing. It covers that commit only.
 5. If a change has outgrown the limits, say so and propose a split.
 

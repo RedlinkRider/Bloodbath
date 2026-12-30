@@ -124,20 +124,32 @@ These add to [AGENTS.md](../AGENTS.md#licensing-and-intellectual-property).
 
 ### Size
 
+**A person MUST be able to read and understand the whole commit in one sitting.** Reviews find far less once a change passes a few hundred lines, so these limits are part of being done, not a matter of taste. Staying under them is not enough if the commit is still hard to follow.
+
 | Changed lines, added plus deleted | Limit per commit |
 |---|---|
-| Production code | aim for 300; up to 800 with a stated reason; never more |
-| Tests | 800 |
-| Everything together | 1,200 |
-| Files | 15, not counting documentation |
+| Production code | at most 300; 301 to 800 only with a stated reason; never more |
+| Tests | at most 800 |
+| Everything together | at most 1,200 |
+| Files | at most 15, not counting the change's documentation |
 
-* "It was written together" is no reason to exceed 300. "It cannot exist in part" is.
+Count what is staged with `git diff --cached --numstat`, in three kinds:
+
+* **Tests:** `*_tests.blood` files and test fixtures.
+* **Documentation:** Markdown files.
+* **Production:** everything else, including package files and `test` blocks inside production files.
+
+Moved lines count too, unless the commit is mechanical.
+
+* Above 300 production lines, say in the commit body or the hand-over why it cannot be split. "It was written together" is no reason. "It cannot exist in part" is.
+* Below 20 lines in total, the body MUST say why the change stands alone. Do not pad a commit or join unrelated changes to get past this.
+* If a new shared helper would change more callers than the file limit allows, add it with its first callers and move the others in further commits.
 * Purely mechanical commits (moves, renames, formatting, generated data) are exempt, hold nothing else and say so in the subject.
 * Do not hold more than 800 lines of uncommitted production code. Stop and hand over a commit instead.
 
 ### Shape
 
-* One concern per commit, with its tests and documentation.
+* One concern per commit, with its tests and documentation. If describing its purpose needs an "and", split it.
 * Moves and behavior changes go in separate commits.
 * Each commit MUST pass the full set of checks by itself.
 * Order a series by dependency: resources, engine, scene, then renderer and application. Do not add code only to rewrite it in the next commit.
@@ -162,6 +174,7 @@ Every subject MUST follow [Conventional Commits 1.0.0](https://www.conventionalc
 
 * The scope is the subsystem, such as `rff`, `map` or `sim`. Leave it out when the change has no single subsystem.
 * Write the summary in the imperative, starting in lower case, without a final period. The whole subject stays within 72 characters.
+* Say in the body, in plain words, what changes and why, unless the subject already makes both clear. Write for someone who has not followed the work.
 * Tests and documentation that belong to a feature or fix go in its commit and take its type.
 * Mark a breaking change with `!` before the colon and explain it in a `BREAKING CHANGE:` footer.
 
