@@ -16,6 +16,18 @@ priv fn open_archive(path: str) -> resources.rff.Archive needs { std.sys.Fs } fa
     resources.rff.Archive.from_vec(move bytes) catch { error => fail .Unusable { path: path.clone(), reason: error.message() } }
 }
 
+/// The content of an entry of `BLOOD.RFF` in the game's folder.
+priv fn read_game_entry(game: str, name: str, kind: str) -> Vec<u8> needs { std.sys.Fs } fails { Failure } {
+    let .Some(path) = find_file(game, "BLOOD.RFF")? else {
+        fail .Unusable { path: game.clone(), reason: "no BLOOD.RFF here" }
+    }
+    let archive = open_archive(path)?
+    let .Some(index) = archive.find(name, kind) else {
+        fail .Unusable { path, reason: "it holds no $name.$kind" }
+    }
+    archive.read(index) catch { error => fail .Unusable { path, reason: error.message() } }
+}
+
 /// Names come from the file, so characters that could control the terminal are escaped.
 priv fn entry_line(entry: resources.rff.Entry) -> str {
     let line = ""

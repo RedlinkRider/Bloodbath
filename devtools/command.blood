@@ -64,6 +64,18 @@ priv fn find_file(folder: str, name: str) -> Option<str> needs { std.sys.Fs } fa
     .None
 }
 
+/// Writes a picture as PNG. The name must say so, which also keeps swapped arguments from replacing
+/// a game file.
+priv fn save_picture(path: str, picture: image.Image) needs { std.sys.Fs } fails { Failure } {
+    if !std.text.ascii_lower_str(path).ends_with(".png") {
+        fail .Unusable { path: path.clone(), reason: "the picture's name must end in .png" }
+    }
+    let png = image.png_encode(picture) catch {
+        _ => fail .Unusable { path: path.clone(), reason: "this picture cannot be saved as PNG" },
+    }
+    std.sys.Fs.write(path, png) catch { error => fail Failure.File(error) }
+}
+
 priv fn print(text: str) needs { std.sys.Stdio } fails { Failure } {
     std.sys.Stdio.write_out(text) catch { error => fail Failure.File(error) }
 }
