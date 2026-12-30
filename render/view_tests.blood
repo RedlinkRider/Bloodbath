@@ -1,0 +1,239 @@
+/// The maps here are made up. Seen from the middle of a room, all numbers can be worked out by hand:
+/// in a picture 300 high, one unit at depth 1 is 200 pixels wide and 240 high.
+namespace render
+
+/// Tiles of the test rooms, whose flat colors are one higher.
+priv const CEILING: u8 = 11
+priv const FLOOR: u8 = 21
+
+priv fn surface(z: i32, picture: u16) -> resources.map.Surface {
+    resources.map.Surface { z, slope: 0, picture, shade: 0, palette: 0, x_offset: 0, y_offset: 0, flags: 0 }
+}
+
+/// A wall whose tile is its own number plus 30, so that its flat color is 31 more than its number.
+priv fn wall(number: u16, x: i32, y: i32, next_in_loop: u16) -> resources.map.Wall {
+    resources.map.Wall {
+        x, y, next_in_loop,
+        next_wall: .None, next_sector: .None,
+        picture: 30 + number, cover_picture: 200,
+        shade: 0, palette: 0, x_repeat: 8, y_repeat: 8, x_offset: 0, y_offset: 0, flags: 0,
+    }
+}
+
+priv fn empty_map() -> resources.map.Map {
+    resources.map.Map {
+        start: resources.map.Start { x: 0, y: 0, z: 0, angle: 0, sector: .None },
+        sectors: [], walls: [], sprites: [],
+    }
+}
+
+/// Adds a room, clockwise from its top left corner: walls top, right, bottom, left.
+priv fn add_room(mut map: resources.map.Map, left: i32, top: i32, right: i32, bottom: i32, ceiling: i32, floor: i32) {
+    let first = map.walls.len().to_u16()
+    map.walls.push(wall(first, left, top, first + 1))
+    map.walls.push(wall(first + 1, right, top, first + 2))
+    map.walls.push(wall(first + 2, right, bottom, first + 3))
+    map.walls.push(wall(first + 3, left, bottom, first))
+    map.sectors.push(resources.map.Sector {
+        first_wall: first, wall_count: 4,
+        ceiling: surface(ceiling, 10), floor: surface(floor, 20), visibility: 0,
+    })
+}
+
+priv fn join(mut map: resources.map.Map, wall: u64, other_wall: u64, sector: u16, other_sector: u16) {
+    map.walls[wall].next_wall = .Some(other_wall.to_u16())
+    map.walls[wall].next_sector = .Some(other_sector)
+    map.walls[other_wall].next_wall = .Some(wall.to_u16())
+    map.walls[other_wall].next_sector = .Some(sector)
+}
+
+/// A room 200 units wide and deep around the eye, 50 units high in each direction.
+priv fn square() -> resources.map.Map {
+    let map = empty_map()
+    add_room(mut map, -100, -100, 100, 100, -800, 800)
+    map
+}
+
+/// The square, and behind its right wall a second room whose floor is 25 units higher and whose
+/// ceiling is 25 units lower. It reaches to a depth of 200.
+priv fn two_rooms() -> resources.map.Map {
+    let map = square()
+    add_room(mut map, 100, -100, 200, 100, -400, 400)
+    join(mut map, 1, 7, 0, 1)
+    map
+}
+
+priv fn looking(angle: f64) -> Eye { Eye { x: 0.0, y: 0.0, z: 0.0, angle, sector: 0 } }
+
+priv fn at(picture: Picture, x: u64, y: u64) -> u8 { picture.pixels[y * picture.width.to_u64() + x] }
+
+test "a room shows ceiling, wall and floor" {
+    let picture = draw(square(), looking(0.0), 400, 300)
+    // At depth 100 the edges are 50 units away: 50 * 240 / 100 = 120 pixels from the middle.
+    assert at(picture, 200, 29) == CEILING
+    assert at(picture, 200, 30) == 32
+    assert at(picture, 200, 269) == 32
+    assert at(picture, 200, 270) == FLOOR
+    assert picture.holes == 0
+}
+
+test "turning clockwise shows the next wall, and the view is not mirrored" {
+    for quarter in 0u8..4 {
+        let picture = draw(square(), looking(quarter.to_f64() * 512.0), 400, 300)
+        // Walls are top, right, bottom, left, and angle 0 looks right.
+        assert at(picture, 200, 150) == 31 + (quarter + 1) % 4
+    }
+    let half_right = draw(square(), looking(256.0), 400, 300)
+    assert at(half_right, 199, 150) == 32
+    assert at(half_right, 201, 150) == 33
+}
+
+test "four by three spans 90 degrees, and wider pictures show more" {
+    let narrow = draw(square(), looking(0.0), 400, 300)
+    assert at(narrow, 0, 150) == 32 && at(narrow, 399, 150) == 32
+    let wide = draw(square(), looking(0.0), 534, 300)
+    assert at(wide, 266, 150) == 32
+    assert at(wide, 0, 150) == 31 && at(wide, 533, 150) == 33
+}
+
+test "a portal shows the room behind it between its steps" {
+    let picture = draw(two_rooms(), looking(0.0), 400, 300)
+    // The first room ends 120 pixels from the middle, the opening 25 * 240 / 100 = 60, and the
+    // far wall 25 * 240 / 200 = 30.
+    let column: Vec<u8> = []
+    for row in [29u64, 30, 89, 90, 119, 120, 179, 180, 209, 210, 269, 270] { column.push(at(picture, 200, row)) }
+    assert column == [CEILING, 32, 32, CEILING, CEILING, 36, 36, FLOOR, FLOOR, 32, 32, FLOOR]
+    assert picture.holes == 0
+}
+
+test "a closed door hides what is behind" {
+    let map = two_rooms()
+    map.sectors[1].ceiling.z = 400
+    let picture = draw(map, looking(0.0), 400, 300)
+    assert at(picture, 200, 100) == 32 && at(picture, 200, 260) == 32
+    assert picture.holes == 0
+}
+
+test "a one-way wall hides what is behind" {
+    let map = two_rooms()
+    map.walls[1].flags = resources.map.Wall.ONE_WAY
+    assert at(draw(map, looking(0.0), 400, 300), 200, 150) == 32
+}
+
+test "between two skies there is no edge" {
+    let map = two_rooms()
+    map.sectors[0].ceiling.flags = resources.map.Surface.SKY
+    map.sectors[1].ceiling.flags = resources.map.Surface.SKY
+    map.sectors[1].ceiling.picture = 12
+    let picture = draw(map, looking(0.0), 400, 300)
+    for row in [0u64, 29, 60, 100] { assert at(picture, 200, row) == 13 }
+    assert picture.holes == 0
+}
+
+test "a slope rises with the distance from the first wall" {
+    let map = square()
+    // 45 degrees down from the top wall, whose far side is the bottom wall at a distance of 200.
+    map.sectors[0].floor = resources.map.Surface { slope: 256, flags: resources.map.Surface.SLOPED, ..surface(0, 20) }
+    let sector = map.sectors[0]
+    assert height_at(map, sector, sector.floor, 0.0, -100.0) == 0.0
+    assert height_at(map, sector, sector.floor, 0.0, 100.0) == 200.0
+    assert height_at(map, sector, sector.floor, 50.0, 0.0) == 100.0
+    let level = resources.map.Surface { flags: 0, ..sector.floor }
+    assert height_at(map, sector, level, 0.0, 100.0) == 0.0
+}
+
+/// The square with a pillar in its middle right: a second loop, counter-clockwise.
+priv fn pillar() -> resources.map.Map {
+    let map = square()
+    map.walls.push(wall(4, 40, -10, 5))
+    map.walls.push(wall(5, 40, 10, 6))
+    map.walls.push(wall(6, 60, 10, 7))
+    map.walls.push(wall(7, 60, -10, 4))
+    map.sectors[0].wall_count = 8
+    map
+}
+
+test "a loop inside a sector hides what is behind it" {
+    let picture = draw(pillar(), looking(0.0), 400, 300)
+    assert at(picture, 200, 150) == 35
+    // It is 10 units wide on each side at depth 40: 50 pixels.
+    assert at(picture, 151, 150) == 35 && at(picture, 149, 150) == 32
+    assert picture.holes == 0
+}
+
+test "a ray exactly through a corner leaves the sector" {
+    let map = two_rooms()
+    for step_x in [-1.0f64, 1.0] {
+        for step_y in [-1.0f64, 1.0] {
+            let ray = Ray { x: 0.0, y: 0.0, step_x, step_y }
+            let assert .Some(hit) = leave(ray, map, map.sectors[0], 0.0)
+            assert hit.depth == 100.0
+        }
+    }
+}
+
+test "standing on a wall and looking along it leaves no holes" {
+    for angle in [0.0f64, 512.0, 1024.0, 1536.0] {
+        // On the solid top wall, and in the middle of the doorway.
+        for place in [(0.0f64, -100.0f64), (100.0, 0.0)] {
+            let eye = Eye { x: place.0, y: place.1, z: 0.0, angle, sector: 0 }
+            assert draw(two_rooms(), eye, 401, 301).holes == 0
+        }
+    }
+}
+
+test "rooms may overlap in the plan" {
+    let map = two_rooms()
+    // A third room in the place of the second, which nothing leads to.
+    add_room(mut map, 90, -100, 150, 100, -800, 800)
+    assert draw(map, looking(0.0), 400, 300).pixels == draw(two_rooms(), looking(0.0), 400, 300).pixels
+}
+
+test "finds the sector around a place" {
+    let map = two_rooms()
+    assert find_sector(map, 0, 0, 0) == .Some(0)
+    assert find_sector(map, 150, 0, 0) == .Some(1)
+    assert find_sector(map, 201, 0, 0) == .None
+    add_room(mut map, -100, -100, 100, 100, 800, 1600)
+    assert find_sector(map, 0, 0, 1000) == .Some(2)
+    assert find_sector(map, 0, 0, 9999) == .Some(0)
+    // A pillar is not part of the room.
+    assert find_sector(pillar(), 50, 0, 0) == .None
+}
+
+test "a map that ends without a wall leaves holes and nothing worse" {
+    let map = square()
+    map.walls[1].next_in_loop = 99
+    let picture = draw(map, looking(0.0), 400, 300)
+    assert picture.holes == 400 * 300
+    assert draw(empty_map(), looking(0.0), 4, 3).holes == 12
+}
+
+/// Damaged links, places and heights may spoil the picture, but never trap or hang.
+test "survives damaged maps" (seed: u64, mut t: std.Tape) {
+    let map = two_rooms()
+    for _ in 0..1 + t.pick(6) + seed % 2 {
+        let wall = t.pick(map.walls.len())
+        let sector = t.pick(map.sectors.len())
+        let number = t.pick(12).to_u16()
+        let far = if t.pick(2) == 0 { std.i32.MIN } else { std.i32.MAX }
+        match t.pick(9) {
+            0 => { map.walls[wall].next_in_loop = number },
+            1 => { map.walls[wall].next_sector = .Some(number % 4) },
+            2 => { map.walls[wall].next_sector = .None },
+            3 => { map.walls[wall].x = far },
+            4 => { map.walls[wall].y = map.walls[t.pick(map.walls.len())].y },
+            5 => { map.sectors[sector].first_wall = number },
+            6 => { map.sectors[sector].wall_count = 0xffff },
+            7 => { map.sectors[sector].floor.z = far },
+            _ => {
+                map.sectors[sector].ceiling.flags = resources.map.Surface.SLOPED
+                map.sectors[sector].ceiling.slope = if far < 0 { std.i16.MIN } else { std.i16.MAX }
+            },
+        }
+    }
+    let eye = Eye { sector: t.pick(3).to_u16(), ..looking(t.pick(2048).to_f64()) }
+    let picture = draw(map, eye, 16, 9)
+    assert picture.pixels.len() == 16 * 9
+    assert picture.holes <= 16 * 9
+}

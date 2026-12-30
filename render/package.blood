@@ -1,0 +1,6 @@
+/// Draws a map as a picture of palette indexes. Knows nothing of game rules, files or windows.
+Package {
+    name: "render"
+    caps: []
+    deps: [Dep { name: "resources" }]
+}

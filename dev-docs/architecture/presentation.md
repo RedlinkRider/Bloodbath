@@ -1,6 +1,6 @@
 # Presentation
 
-Status: design direction. No engine code exists yet. The rules on wide screens, screen changes and holes are in [Engineering standards](../engineering-standards.md#display).
+Status: the `render` package draws the walls, floors and ceilings of a map, so far in one flat color per tile. The rest is design direction. The rules on wide screens, screen changes and holes are in [Engineering standards](../engineering-standards.md#display).
 
 ## Platform
 
@@ -39,6 +39,17 @@ Candidates. Only `bwl` has been run:
 Not suitable: Blood's `ui`, because it has no mouse capture and needs the non-Blood `wgpu-native` on Linux; SDL and raylib, because they are C.
 
 ## World view
+
+### How a view is drawn
+
+Decided on 2026-12-31. For each column of the picture a ray leaves the eye. In each sector it reaches, the ceiling, the floor and the wall where the ray leaves are drawn. Through a portal wall it goes on, limited to the opening that is left, until a solid wall ends it or nothing is left open.
+
+* Nothing needs sorting or preparation, and sectors that overlap in the plan stay apart. Slopes need no special case.
+* A ray that finds no wall leaves its pixels undrawn and counts them as holes. A sound map has none.
+* Alternatives: sorting whole walls from near to far, as the Build engine does, which draws long walls with less work but has cases that cannot be ordered; and drawing triangles with a depth buffer, which suits a graphics card. Compare speed before changing.
+* The view spans 90 degrees sideways in a 4:3 picture, and more in a wider one. Heights look 1.2 times as large as widths, because the original's 320x200 pixels were that much higher than wide on the screen.
+
+### Rules
 
 * Drawing starts from the sector the camera is in and continues through portal walls. Rooms linked above and below, water surfaces and mirrors continue the view elsewhere.
 * Leaving out hidden parts must err on the side of drawing: a visible surface left out is a hole.
