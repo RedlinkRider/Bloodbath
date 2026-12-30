@@ -1,0 +1,33 @@
+/// Reads PAL entries: the 256 colors that the pixels of tiles refer to.
+namespace resources.palette
+
+pub const COLORS: u64 = 256
+priv const BYTES: u64 = COLORS * 3
+
+/// The palette index that means see-through in pictures with holes. Elsewhere it is black, as in
+/// `scrLoadPalette` of NBlood.
+pub const SEE_THROUGH: u8 = 255
+
+/// The data does not have the size of a palette.
+@derive(Eq, Show, Copy)
+pub struct WrongSize { pub size: u64 }
+
+pub fn WrongSize.message(e: WrongSize) -> str { "a palette has $BYTES bytes, not ${e.size}" }
+
+@derive(Eq, Show, Copy)
+pub struct Color { pub red: u8, pub green: u8, pub blue: u8 }
+
+pub struct Palette { priv colors: Vec<Color> }
+
+/// Each color is three bytes, red, green and blue, from 0 to 255. Palettes of other Build games
+/// stop at 63.
+pub fn Palette.from_bytes(bytes: [u8]) -> Palette fails { WrongSize } {
+    if bytes.len() != BYTES { fail WrongSize { size: bytes.len() } }
+    let colors = Vec.with_capacity<Color>(COLORS)
+    for i in 0..COLORS {
+        colors.push(Color { red: bytes[i * 3], green: bytes[i * 3 + 1], blue: bytes[i * 3 + 2] })
+    }
+    Palette { colors }
+}
+
+pub fn Palette.color(p: Palette, index: u8) -> Color { p.colors[index.to_u64()] }

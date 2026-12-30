@@ -1,6 +1,6 @@
 # Resources
 
-Status: the RFF reader exists, in `resources/rff.blood`. The rest is design direction.
+Status: the readers for RFF archives and palettes exist, in the `resources` package. The rest is design direction.
 
 ## Decision
 
@@ -24,6 +24,8 @@ Readers do not know the store, and callers of the store do not see reader types.
 | `BLOOD.INI` | Episodes, levels, titles, music and messages |
 
 An RFF archive starts with the signature `RFF` and byte 0x1A, a version, the position of its directory and the number of entries. In version 3 archives the directory is scrambled with a simple key. Entries can carry a flag saying that the first 256 bytes of their content are scrambled too. An entry has a type of up to three letters, a name of up to eight, and an optional number. If two entries have the same type and name, the last one counts. The shareware archives are version 0x301. References: `Resource::Init`, `Resource::Reindex` and `Resource::Crypt` in NBlood.
+
+A palette is a PAL entry of 768 bytes: red, green and blue for each of 256 colors, from 0 to 255. The game's main palette is `BLOOD.PAL` in `BLOOD.RFF`. Color 255 means see-through in pictures with holes, and black elsewhere. Reference: `scrLoadPalette` in NBlood.
 
 ## Rules
 

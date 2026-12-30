@@ -1,0 +1,19 @@
+namespace resources.palette
+
+test "reads red, green and blue in order" {
+    let bytes = Vec.filled<u8>(768, 0)
+    bytes[3] = 10
+    bytes[4] = 20
+    bytes[5] = 30
+    bytes[767] = 255
+    let palette = Palette.from_bytes(bytes)?
+    assert palette.color(0) == Color { red: 0, green: 0, blue: 0 }
+    assert palette.color(1) == Color { red: 10, green: 20, blue: 30 }
+    assert palette.color(255) == Color { red: 0, green: 0, blue: 255 }
+}
+
+test "refuses other sizes" {
+    for size in [0u64, 767, 769] {
+        assert (try Palette.from_bytes(Vec.filled<u8>(size, 0))) is .Err(WrongSize { .. })
+    }
+}
