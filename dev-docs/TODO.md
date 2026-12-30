@@ -8,7 +8,10 @@ Keep near-term items concrete. Keep distant items coarse until their prerequisit
 
 Work through these in order. Expand a step only when it becomes active.
 
-- [ ] Draw the map in 3D and walk around in it. Build maps have no BSP tree: drawing starts in the player's sector and continues through portal walls into its neighbours. Floors can slope.
+- [ ] Draw the map in 3D and walk around in it. `bloodbath dev view` draws walls, floors and ceilings.
+  - [ ] Draw sprites, masked walls and the sky.
+  - [ ] Draw the rooms seen through links, water and mirrors. Player 1 starts E1M1 in a shaft that such a link leads out of.
+  - [ ] Walk around, once there is a window.
 - [ ] Add channels, the numbered messages map objects send each other, and use them for doors, switches and lifts.
 - [ ] Add weapons, enemies, sound and menus.
 - [ ] Read version 7 maps, which are scrambled. Needs the full game's files to test with. Only version 6 is read so far.

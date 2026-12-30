@@ -1,0 +1,89 @@
+/// The map and colors here are made up.
+namespace devtools
+
+/// An unscrambled archive with the room of the map tests, 100 units high in each direction from
+/// height 0 on, and a palette where color `i` is `(i, i / 2, 255 - i)`.
+priv fn room_archive(objects: [Object], player: Option<u16>) -> Vec<u8> {
+    let corners = room()
+    corners[1].next_sector = 0xffff
+    let map = small_map(corners, objects)
+    map.truncate(map.len() - 4)
+    // The sector's record follows 43 bytes of header and one sky tile.
+    map.put_u16_le(45 + 2, 4)
+    map.put_u32_le(45 + 4, (-1600i32).to_u32())
+    map.put_u32_le(45 + 8, 1600)
+    // Tile 9 on every wall, which gives flat color 10.
+    for i in 0u64..4 { map.put_u16_le(45 + 40 + i * 32 + 16, 9) }
+    if player is .Some(number) {
+        map.put_u16_le(map.len() - 2, 1)
+        map.push_bytes([0u8; 16])
+        map.push_u16_le(number)
+        map.push_bytes([0u8; 38])
+    }
+    map.push_u32_le(std.hash.crc32(map))
+
+    let palette = small_palette_archive()
+    let out = b"RFF\x1a\x00\x02\x00\x00".to_vec()
+    out.push_u32_le(32 + 768 + map.len().to_u32())
+    out.push_u32_le(2)
+    out.push_bytes([0u8; 16])
+    out.push_bytes(palette.view_of()[32..32 + 768])
+    out.push_bytes(map)
+    out.push_bytes(palette.view_of()[32 + 768..])
+    out.push_bytes([0u8; 16])
+    out.push_u32_le(32 + 768)
+    out.push_u32_le(map.len().to_u32())
+    out.push_bytes([0u8; 8])
+    out.push_bytes(b"\x00MAPE1M1\x00\x00\x00\x00")
+    out.push_u32_le(0)
+    out
+}
+
+/// A start near the right wall, looking at it.
+priv fn start_marker() -> Object {
+    Object { x: 916, y: 1000, status: 10, angle: 0, kind: 1 }
+}
+
+priv fn looks_at_wall(picture: image.Image) -> bool {
+    is_ink(picture, picture.w.to_u64() / 2, picture.h.to_u64() / 2, Ink { red: 10, green: 5, blue: 245 })
+}
+
+test "view draws from a place in the asked size" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.Fs.make_dir_all("game")?
+        std.sys.Fs.write("game/BLOOD.RFF", room_archive([], .None))?
+        assert run(["view", "game", "E1M1", "out.png", "--at", "0,1000,0", "--angle", "-1024", "--size", "40x30"]) == 0
+        let picture = image.decode(std.sys.Fs.read("out.png")?, image.Caps.default())?
+        assert picture.w == 40 && picture.h == 30
+        assert looks_at_wall(picture)
+        // Straight above is the ceiling, tile 0.
+        assert is_ink(picture, 20, 0, Ink { red: 1, green: 0, blue: 254 })
+        assert std.sys.Stdio.Capture.stdout_text()?.contains("in sector 0, angle 1024")
+    }
+}
+
+test "view looks from the asked player's start" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.Fs.make_dir_all("game")?
+        std.sys.Fs.write("game/BLOOD.RFF", room_archive([start_marker()], .Some(2)))?
+        assert run(["view", "game", "E1M1", "out.png", "--start", "3", "--size", "40x30"]) == 0
+        assert std.sys.Stdio.Capture.stdout_text()?.contains("from 916.0,1000.0,-14512.0 in sector 0, angle 0.0")
+        assert complaint(["view", "game", "E1M1", "out.png"]).contains("E1M1 has no start for player 1")
+    }
+}
+
+test "view says what is wrong with its options" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.Fs.make_dir_all("game")?
+        std.sys.Fs.write("game/BLOOD.RFF", room_archive([], .None))?
+        assert complaint(["view", "game", "E1M1", "out.png", "--at", "9999,0,0"]).contains("outside every sector")
+        assert complaint(["view", "game", "E1M1", "out.png", "--at", "1,2"]).contains("needs 3 numbers")
+        assert complaint(["view", "game", "E1M1", "out.png", "--at", "1,2,z"]).contains("'z' in '1,2,z'")
+        for size in ["0x5", "5x4097"] {
+            assert complaint(["view", "game", "E1M1", "out.png", "--size", size.clone()]).contains("must be 1 to 4096")
+        }
+        assert complaint(["view", "game", "E1M1", "out.png", "--start", "4294967295"]).contains("no start")
+        assert run(["view", "game", "E1M1", "out.png", "--at", "0,1000,0", "--start", "1"]) == 2
+        assert std.sys.Fs.exists("out.png")? == false
+    }
+}

@@ -18,15 +18,19 @@ priv const ITEM: Ink = Ink { red: 90, green: 160, blue: 255 }
 
 /// `bloodbath dev map`: draws the walls of a map from above, with starts, dudes and items.
 priv fn save_map(game: str, name: str, out: str) needs { std.sys.Fs, std.sys.Stdio } fails { Failure } {
-    let bytes = read_game_entry(game, name, "MAP")?
-    let map = resources.map.Map.from_bytes(bytes) catch {
-        error => fail .Unusable { path: "$name.MAP in $game", reason: error.message() },
-    }
+    let map = read_map(game, name)?
     let .Some(frame) = frame_of(map) else {
         fail .Unusable { path: "$name.MAP in $game", reason: "it has no walls to draw" }
     }
     save_picture(out, draw_map(map, frame))?
     print("$out: $name, ${map.sectors.len()} sectors, ${map.walls.len()} walls, ${map.sprites.len()} sprites\n")?
+}
+
+priv fn read_map(game: str, name: str) -> resources.map.Map needs { std.sys.Fs } fails { Failure } {
+    let bytes = read_game_entry(game, name, "MAP")?
+    resources.map.Map.from_bytes(bytes) catch {
+        error => fail .Unusable { path: "$name.MAP in $game", reason: error.message() },
+    }
 }
 
 /// Which part of the map a picture shows, in map units.

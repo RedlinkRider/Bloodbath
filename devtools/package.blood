@@ -4,6 +4,7 @@ Package {
     caps: [.Fs, .Stdio]
     deps: [
         Dep { name: "resources" }
+        Dep { name: "render" }
         Dep { name: "image", source: .Blood, caps: [] }
     ]
 }
