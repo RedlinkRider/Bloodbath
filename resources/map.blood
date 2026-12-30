@@ -1,0 +1,177 @@
+/// Reads the game's maps: sectors, the walls around them and the sprites inside.
+///
+/// Layout as in `dbLoadMap` of NBlood. So far only version 6, which the shareware release uses.
+/// The full game's version 7 is refused.
+namespace resources.map
+
+priv const HEADER_BYTES: u64 = 43
+priv const SECTOR_BYTES: u64 = 40
+priv const WALL_BYTES: u64 = 32
+priv const SPRITE_BYTES: u64 = 44
+/// Sizes of the extra data that may follow each record.
+priv const SECTOR_EXTRA_BYTES: u64 = 60
+priv const WALL_EXTRA_BYTES: u64 = 24
+priv const SPRITE_EXTRA_BYTES: u64 = 56
+
+@derive(Eq, Show, Copy)
+pub enum Error {
+    /// The file does not start with a map header.
+    NotAMap,
+    UnsupportedVersion { version: u16 },
+    /// The header is scrambled, or damaged where it says so.
+    ScrambledHeader,
+    /// The file ends before the map does.
+    CutOff { file_size: u64 },
+    /// The content does not match the checksum at the end. The original refuses such maps too.
+    WrongChecksum,
+}
+
+/// What is wrong, in words for a person. The caller adds which map it is.
+pub fn Error.message(e: Error) -> str {
+    match e {
+        .NotAMap => "not a Blood map",
+        .UnsupportedVersion { version } =>
+            "map version ${version >> 8}.${version & 0xff} is not supported yet, only version 6",
+        .ScrambledHeader => "damaged, or its header is scrambled, which is not supported yet",
+        .CutOff { file_size } => "damaged or cut off: it needs more than its $file_size bytes",
+        .WrongChecksum => "damaged: its checksum is wrong",
+    }
+}
+
+/// A map as stored. Numbers of sectors and walls may point outside the map; use `Map.wall_end` or
+/// check them.
+pub struct Map {
+    pub start: Start,
+    pub sectors: Vec<Sector>,
+    pub walls: Vec<Wall>,
+    pub sprites: Vec<Sprite>,
+}
+
+/// Where a player starts only if the map has no start marker for them. In the shareware maps, which
+/// all have markers, this place means nothing.
+@derive(Copy)
+pub struct Start { pub x: i32, pub y: i32, pub z: i32, pub angle: i16, pub sector: Option<u16> }
+
+// TODO: decode the remaining fields and the extra data when something uses them.
+
+@derive(Copy)
+pub struct Sector {
+    pub first_wall: u16,
+    pub wall_count: u16,
+    pub ceiling_z: i32,
+    pub floor_z: i32,
+}
+
+@derive(Copy)
+pub struct Wall {
+    /// Where the wall starts. It ends where the wall `next_in_loop` starts.
+    pub x: i32,
+    pub y: i32,
+    pub next_in_loop: u16,
+    /// The sector behind a portal wall, or `.None` for a solid wall.
+    pub next_sector: Option<u16>,
+}
+
+@derive(Copy)
+pub struct Sprite {
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    pub sector: Option<u16>,
+    /// The number of its status list.
+    pub status: i16,
+    pub angle: i16,
+    /// The sprite's type.
+    pub kind: i16,
+}
+
+/// Reads a whole map.
+pub fn Map.from_bytes(bytes: [u8]) -> Map fails { Error } {
+    if bytes.len() < HEADER_BYTES || bytes[0..4] != b"BLM\x1a" { fail Error.NotAMap }
+    let version = resources.u16_at(bytes, 4)
+    if version >> 8 != 6 { fail Error.UnsupportedVersion { version } }
+    if resources.u32_at(bytes, 28) != 0 { fail Error.ScrambledHeader }
+    let start = Start {
+        x: i32_at(bytes, 6),
+        y: i32_at(bytes, 10),
+        z: i32_at(bytes, 14),
+        angle: i16_at(bytes, 18),
+        sector: number_at(bytes, 20),
+    }
+
+    let at = HEADER_BYTES
+    // Two bytes for each of 2^bits sky tiles. More than 15 bits cannot be meant.
+    let sky_bits = resources.u16_at(bytes, 22)
+    if sky_bits > 15 { fail Error.CutOff { file_size: bytes.len() } }
+    take(bytes, mut at, 2 << sky_bits.to_u64())?
+
+    let sectors = Vec.new<Sector>()
+    for _ in 0..resources.u16_at(bytes, 37) {
+        let raw = take_record(bytes, mut at, SECTOR_BYTES, SECTOR_EXTRA_BYTES)?
+        sectors.push(Sector {
+            first_wall: resources.u16_at(raw, 0),
+            wall_count: resources.u16_at(raw, 2),
+            ceiling_z: i32_at(raw, 4),
+            floor_z: i32_at(raw, 8),
+        })
+    }
+    let walls = Vec.new<Wall>()
+    for _ in 0..resources.u16_at(bytes, 39) {
+        let raw = take_record(bytes, mut at, WALL_BYTES, WALL_EXTRA_BYTES)?
+        walls.push(Wall {
+            x: i32_at(raw, 0),
+            y: i32_at(raw, 4),
+            next_in_loop: resources.u16_at(raw, 8),
+            next_sector: number_at(raw, 12),
+        })
+    }
+    let sprites = Vec.new<Sprite>()
+    for _ in 0..resources.u16_at(bytes, 41) {
+        let raw = take_record(bytes, mut at, SPRITE_BYTES, SPRITE_EXTRA_BYTES)?
+        sprites.push(Sprite {
+            x: i32_at(raw, 0),
+            y: i32_at(raw, 4),
+            z: i32_at(raw, 8),
+            sector: number_at(raw, 24),
+            status: i16_at(raw, 26),
+            angle: i16_at(raw, 28),
+            kind: i16_at(raw, 38),
+        })
+    }
+
+    let checksum = resources.u32_at(take(bytes, mut at, 4)?, 0)
+    if std.hash.crc32(bytes[..bytes.len() - 4]) != checksum { fail Error.WrongChecksum }
+    Map { start, sectors, walls, sprites }
+}
+
+/// The wall whose start is the end of the given one, or `.None` if the map names one that is not there.
+pub fn Map.wall_end(m: Map, wall: Wall) -> Option<Wall> {
+    let next = wall.next_in_loop.to_u64()
+    if next < m.walls.len() { .Some(m.walls[next]) } else { .None }
+}
+
+/// The next `size` bytes, moving `at` behind them.
+priv fn take(bytes: [u8], mut at: u64, size: u64) -> [u8] fails { Error } {
+    let start = at
+    if size > bytes.len() - start { fail Error.CutOff { file_size: bytes.len() } }
+    at = start + size
+    bytes[start..start + size]
+}
+
+/// One record, moving `at` also behind its extra data. The last field of every record says whether
+/// it has any.
+priv fn take_record(bytes: [u8], mut at: u64, size: u64, extra_size: u64) -> [u8] fails { Error } {
+    let record = take(bytes, mut at, size)?
+    if i16_at(record, size - 2) > 0 { take(bytes, mut at, extra_size)? }
+    record
+}
+
+priv fn i16_at(bytes: [u8], at: u64) -> i16 { resources.u16_at(bytes, at).to_i16() }
+
+priv fn i32_at(bytes: [u8], at: u64) -> i32 { resources.u32_at(bytes, at).to_i32() }
+
+/// The number of a sector, where a negative one means none.
+priv fn number_at(bytes: [u8], at: u64) -> Option<u16> {
+    let number = resources.u16_at(bytes, at)
+    if number.to_i16() < 0 { .None } else { .Some(number) }
+}

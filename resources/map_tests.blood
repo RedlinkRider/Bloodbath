@@ -1,0 +1,151 @@
+/// The map here is made up.
+namespace resources.map
+
+priv const NONE: u16 = 0xffff
+
+/// Appends a record of `size` bytes, all 0xEE where the reader should not look. `extra` is its last field.
+priv fn push_record(mut out: Vec<u8>, fields: [u8], size: u64, extra: u16) {
+    out.push_bytes(fields)
+    for _ in fields.len()..size - 2 { out.push(0xee) }
+    out.push_u16_le(extra)
+}
+
+priv fn push_wall(mut out: Vec<u8>, x: i32, y: i32, next: u16, next_sector: u16, extra: u16) {
+    let fields = Vec.new<u8>()
+    fields.push_u32_le(x.to_u32())
+    fields.push_u32_le(y.to_u32())
+    for number in [next, NONE, next_sector] { fields.push_u16_le(number) }
+    push_record(mut out, fields, 32, extra)
+}
+
+/// One triangular sector with extra data, three walls of which the second has some and is a portal,
+/// and one sprite with extra data.
+priv fn sample() -> Vec<u8> {
+    let out = b"BLM\x1a\x03\x06".to_vec()
+    for number in [100u32, 0xffff_ff9c, 7] { out.push_u32_le(number) }
+    // Angle, sector, sky bits.
+    for number in [512u16, 0, 1] { out.push_u16_le(number) }
+    // Visibility, song.
+    out.push_u32_le(800)
+    out.push_u32_le(0)
+    out.push(2)
+    // Revision.
+    out.push_u32_le(9)
+    for count in [1u16, 3, 1] { out.push_u16_le(count) }
+    // Two sky tiles.
+    out.push_bytes([0xeeu8, 0xee, 0xee, 0xee])
+
+    let sector = Vec.new<u8>()
+    sector.push_u16_le(0)
+    sector.push_u16_le(3)
+    sector.push_u32_le(0xffff_f000)
+    sector.push_u32_le(4096)
+    push_record(mut out, sector, 40, 1)
+    out.push_bytes([0xddu8; 60])
+
+    push_wall(mut out, -10, 20, 1, NONE, NONE)
+    push_wall(mut out, 30, 40, 2, 0, 1)
+    out.push_bytes([0xddu8; 24])
+    push_wall(mut out, 50, -60, 0, NONE, 0)
+
+    let sprite = Vec.new<u8>()
+    for number in [5u32, 0xffff_fffa, 7] { sprite.push_u32_le(number) }
+    sprite.push_bytes([0xeeu8; 12])
+    // Sector, status list, angle, four numbers not read, type.
+    for number in [0u16, 6, 1024, 0xeeee, 0xeeee, 0xeeee, 0xeeee, 202] { sprite.push_u16_le(number) }
+    push_record(mut out, sprite, 44, 1)
+    out.push_bytes([0xddu8; 56])
+    out.push_u32_le(std.hash.crc32(out))
+    out
+}
+
+/// Makes the checksum fit again after a change, so that the change itself is judged.
+priv fn seal(mut bytes: Vec<u8>) {
+    let end = bytes.len() - 4
+    let checksum = std.hash.crc32(bytes.view_of()[..end])
+    bytes.put_u32_le(end, checksum)
+}
+
+test "reads every part of a map" {
+    let map = Map.from_bytes(sample())?
+    assert map.start.x == 100 && map.start.y == -100 && map.start.z == 7
+    assert map.start.angle == 512 && map.start.sector == .Some(0)
+    assert map.sectors.len() == 1 && map.walls.len() == 3 && map.sprites.len() == 1
+    let sector = map.sectors[0]
+    assert sector.first_wall == 0 && sector.wall_count == 3
+    assert sector.ceiling_z == -4096 && sector.floor_z == 4096
+    let sprite = map.sprites[0]
+    assert sprite.x == 5 && sprite.y == -6 && sprite.z == 7
+    assert sprite.sector == .Some(0) && sprite.status == 6 && sprite.angle == 1024 && sprite.kind == 202
+}
+
+test "walls know their end and what is behind them" {
+    let map = Map.from_bytes(sample())?
+    assert map.walls[0].x == -10 && map.walls[0].y == 20
+    assert map.walls[0].next_sector == .None
+    assert map.walls[1].next_sector == .Some(0)
+    let assert .Some(end) = map.wall_end(map.walls[2])
+    assert end.x == -10 && end.y == 20
+}
+
+test "a wall that leads outside the map has no end, and the map still loads" {
+    let bytes = sample()
+    // The first wall follows the header, the sky, and the sector with its extra data.
+    bytes.put_u16_le(43 + 4 + 100 + 8, 3)
+    seal(mut bytes)
+    let map = Map.from_bytes(bytes)?
+    assert map.wall_end(map.walls[0]) is .None
+}
+
+priv fn error_of(bytes: [u8]) -> Option<Error> {
+    match move (try Map.from_bytes(bytes)) { .Ok(_) => .None, .Err(e) => .Some(e) }
+}
+
+test "refuses what is not a readable map" {
+    assert error_of([]) == .Some(.NotAMap)
+    let version = sample()
+    version[5] = 7
+    assert error_of(version) == .Some(.UnsupportedVersion { version: 0x703 })
+    let scrambled = sample()
+    scrambled[28] = 1
+    assert error_of(scrambled) == .Some(.ScrambledHeader)
+    let changed = sample()
+    changed[60] = changed[60] ^ 1
+    assert error_of(changed) == .Some(.WrongChecksum)
+    let sky = sample()
+    sky.put_u16_le(22, 0xffff)
+    assert error_of(sky) is .Some(.CutOff { .. })
+}
+
+test "a map cut off anywhere is refused" {
+    let whole = sample()
+    for size in HEADER_BYTES..whole.len() {
+        assert error_of(whole.view_of()[..size]) == .Some(.CutOff { file_size: size })
+    }
+}
+
+/// Whether reading ends in an error or in a map whose walls can all be followed.
+priv fn is_safe(bytes: [u8]) -> bool {
+    match move (try Map.from_bytes(bytes)) {
+        .Err(_) => true,
+        .Ok(map) => {
+            for wall in map.walls {
+                let inside = wall.next_in_loop.to_u64() < map.walls.len()
+                if (map.wall_end(wall) is .Some(_)) != inside { return false }
+            }
+            true
+        },
+    }
+}
+
+/// Any damage gives an error or a map, never a trap.
+test "survives damaged bytes" (seed: u64, mut t: std.Tape) {
+    let bytes = sample()
+    for _ in 0..t.pick(8) + seed % 2 {
+        let at = t.pick(bytes.len())
+        bytes[at] = t.pick(256).to_u8()
+    }
+    bytes.truncate(4 + t.pick(bytes.len() - 3))
+    seal(mut bytes)
+    assert is_safe(bytes)
+}

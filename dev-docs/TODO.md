@@ -12,6 +12,7 @@ Work through these in order. Expand a step only when it becomes active.
 - [ ] Draw the map in 3D and walk around in it. Build maps have no BSP tree: drawing starts in the player's sector and continues through portal walls into its neighbours. Floors can slope.
 - [ ] Add channels, the numbered messages map objects send each other, and use them for doors, switches and lifts.
 - [ ] Add weapons, enemies, sound and menus.
+- [ ] Read version 7 maps, which are scrambled. Needs the full game's files to test with. Only version 6 is read so far.
 
 ## Mandatory for next release
 

@@ -32,7 +32,7 @@ Start as one package. Split off a layer when a second program needs it alone, wh
 
 | Package | Holds | May use |
 |---|---|---|
-| `resources` | Readers for the game's file formats. So far: RFF archives, ART tiles and palettes | Nothing from the computer: bytes in, data out |
+| `resources` | Readers for the game's file formats. So far: RFF archives, ART tiles, palettes and maps | Nothing from the computer: bytes in, data out |
 | `devtools` | The [developer tools](../developer-tools.md): commands, their options and output | `resources`, `image`, files, the terminal |
 | `bloodbath` | The program. So far it only hands `dev` to the tools | Not restricted yet |
 
