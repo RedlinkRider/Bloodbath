@@ -146,7 +146,13 @@ pub struct Sprite {
     pub angle: i16,
     /// The sprite's type.
     pub kind: i16,
+    /// The first of the numbers in the extra data whose meaning depends on the type, or `.None`
+    /// without extra data. For a start marker it is the player, counted from 0.
+    pub data1: Option<i16>,
 }
+
+/// The type of a marker where a player starts (`kMarkerSPStart`).
+pub const Sprite.START_MARKER: i16 = 1
 
 /// Reads a whole map.
 pub fn Map.from_bytes(bytes: [u8]) -> Map fails { Error } {
@@ -201,7 +207,9 @@ pub fn Map.from_bytes(bytes: [u8]) -> Map fails { Error } {
     }
     let sprites = Vec.new<Sprite>()
     for _ in 0..resources.u16_at(bytes, 41) {
-        let raw = take_record(bytes, mut at, SPRITE_BYTES, SPRITE_EXTRA_BYTES)?
+        let raw = take(bytes, mut at, SPRITE_BYTES)?
+        let data1: Option<i16> = .None
+        if has_extra(raw) { data1 = .Some(i16_at(take(bytes, mut at, SPRITE_EXTRA_BYTES)?, 16)) }
         sprites.push(Sprite {
             x: i32_at(raw, 0),
             y: i32_at(raw, 4),
@@ -210,6 +218,7 @@ pub fn Map.from_bytes(bytes: [u8]) -> Map fails { Error } {
             status: i16_at(raw, 26),
             angle: i16_at(raw, 28),
             kind: i16_at(raw, 38),
+            data1,
         })
     }
 
@@ -238,6 +247,16 @@ priv fn read_surface(z: i32, flags: u16, look: [u8]) -> Surface {
     }
 }
 
+/// Where the player with this number, counted from 0, starts in a game without opponents, or `.None`
+/// if the map has no marker for them. Of several markers the last one counts, as in `warpInit`.
+pub fn Map.start_marker(m: Map, player: i16) -> Option<Sprite> {
+    let found: Option<Sprite> = .None
+    for sprite in m.sprites {
+        if sprite.kind == Sprite.START_MARKER && sprite.data1 == .Some(player) { found = .Some(sprite) }
+    }
+    found
+}
+
 /// The next `size` bytes, moving `at` behind them.
 priv fn take(bytes: [u8], mut at: u64, size: u64) -> [u8] fails { Error } {
     let start = at
@@ -246,13 +265,15 @@ priv fn take(bytes: [u8], mut at: u64, size: u64) -> [u8] fails { Error } {
     bytes[start..start + size]
 }
 
-/// One record, moving `at` also behind its extra data. The last field of every record says whether
-/// it has any.
+/// One record, moving `at` also behind its extra data.
 priv fn take_record(bytes: [u8], mut at: u64, size: u64, extra_size: u64) -> [u8] fails { Error } {
     let record = take(bytes, mut at, size)?
-    if i16_at(record, size - 2) > 0 { take(bytes, mut at, extra_size)? }
+    if has_extra(record) { take(bytes, mut at, extra_size)? }
     record
 }
+
+/// The last field of every record says whether extra data follows.
+priv fn has_extra(record: [u8]) -> bool { i16_at(record, record.len() - 2) > 0 }
 
 priv fn i16_at(bytes: [u8], at: u64) -> i16 { resources.u16_at(bytes, at).to_i16() }
 

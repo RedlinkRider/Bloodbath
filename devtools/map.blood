@@ -6,8 +6,6 @@ priv const MAP_MARGIN: i64 = 16
 
 priv const STATUS_ITEM: i16 = 3
 priv const STATUS_DUDE: i16 = 6
-/// The sprite type of a marker where a player starts (`kMarkerSPStart`).
-priv const START_MARKER: i16 = 1
 
 @derive(Copy)
 priv struct Ink { red: u8, green: u8, blue: u8 }
@@ -74,7 +72,7 @@ priv fn draw_map(map: resources.map.Map, frame: Frame) -> image.Image {
     }
     for sprite in map.sprites {
         let place = frame.pixel(sprite.x.to_i64(), sprite.y.to_i64())
-        if sprite.kind == START_MARKER {
+        if sprite.kind == resources.map.Sprite.START_MARKER {
             draw_dot(mut canvas, place, 4, START)
             draw_line(mut canvas, place, ahead(place, sprite.angle), START)
         } else if sprite.status == STATUS_DUDE {

@@ -63,7 +63,9 @@ priv fn sample() -> Vec<u8> {
     // Sector, status list, angle, four numbers not read, type.
     for number in [0u16, 6, 1024, 0xeeee, 0xeeee, 0xeeee, 0xeeee, 202] { sprite.push_u16_le(number) }
     push_record(mut out, sprite, 44, 1)
-    out.push_bytes([0xddu8; 56])
+    out.push_bytes([0xddu8; 16])
+    out.push_u16_le(3)
+    out.push_bytes([0xddu8; 38])
     out.push_u32_le(std.hash.crc32(out))
     out
 }
@@ -85,6 +87,30 @@ test "reads every part of a map" {
     let sprite = map.sprites[0]
     assert sprite.x == 5 && sprite.y == -6 && sprite.z == 7
     assert sprite.sector == .Some(0) && sprite.status == 6 && sprite.angle == 1024 && sprite.kind == 202
+    assert sprite.data1 == .Some(3)
+}
+
+/// Where the sprite's record starts, counted from the end of the sample.
+priv const SPRITE_FROM_END: u64 = 4 + 56 + 44
+
+test "finds the start marker of a player" {
+    let bytes = sample()
+    assert Map.from_bytes(bytes)?.start_marker(3) is .None
+    bytes.put_u16_le(bytes.len() - SPRITE_FROM_END + 38, 1)
+    seal(mut bytes)
+    let map = Map.from_bytes(bytes)?
+    let assert .Some(marker) = map.start_marker(3)
+    assert marker.x == 5 && marker.angle == 1024
+    assert map.start_marker(0) is .None
+}
+
+test "a sprite without extra data has no numbers from it" {
+    let bytes = sample()
+    let sprite = bytes.len() - SPRITE_FROM_END
+    bytes.put_u16_le(sprite + 42, 0xffff)
+    bytes.truncate(sprite + 44 + 4)
+    seal(mut bytes)
+    assert Map.from_bytes(bytes)?.sprites[0].data1 == .None
 }
 
 test "reads the look of surfaces and walls" {

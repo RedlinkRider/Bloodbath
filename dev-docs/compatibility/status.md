@@ -10,7 +10,7 @@ Nothing can be played. Every release, map and feature is **Untested**, except:
 |---|---|---|
 | Reading `BLOOD.RFF`, `GUI.RFF` and `SOUNDS.RFF` of the shareware release | **Implemented** | 2026-12-31: names, sizes and checksums of all 636, 7 and 1,196 entries match a separate reading in Python. Says nothing about understanding what the entries hold |
 | Reading `SHARE000.ART` and `BLOOD.PAL` of the shareware release | **Implemented** | 2026-12-31: sizes, animation data and pixel checksums of all 2,897 tiles, and all 256 colors, match a separate reading in Python. Animation data is kept but not understood yet |
-| Reading maps `E1M1` to `E1M8` of the shareware release | **Partial** | 2026-12-31: the outline and look of every sector, every wall and the place, angle and type of every sprite match a separate reading in Python, and all checksums are right. The look of sprites and extra data, such as channels, are not read yet. Version 7 maps are refused |
+| Reading maps `E1M1` to `E1M8` of the shareware release | **Partial** | 2026-12-31: the outline and look of every sector, every wall and the place, angle and type of every sprite match a separate reading in Python, and all checksums are right. The look of sprites and extra data, such as channels, are not read yet, except for the player number of start markers. Version 7 maps are refused |
 
 ## Target
 
