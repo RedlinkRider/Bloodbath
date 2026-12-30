@@ -1,6 +1,6 @@
 # Resources
 
-Status: design direction. No engine code exists yet.
+Status: the RFF reader exists, in `resources/rff.blood`. The rest is design direction.
 
 ## Decision
 
@@ -23,7 +23,7 @@ Readers do not know the store, and callers of the store do not see reader types.
 | `SURFACE.DAT`, `VOXEL.DAT` | A surface material and a voxel number per tile |
 | `BLOOD.INI` | Episodes, levels, titles, music and messages |
 
-An RFF archive starts with the signature `RFF` and byte 0x1A, a version, the position of its directory and the number of entries. In version 3 archives the directory is scrambled with a simple key, and entries can carry a flag saying their content is too. An entry has a type of up to three letters, a name of up to eight, and an optional number. Reference: `Resource::Init` in NBlood.
+An RFF archive starts with the signature `RFF` and byte 0x1A, a version, the position of its directory and the number of entries. In version 3 archives the directory is scrambled with a simple key. Entries can carry a flag saying that the first 256 bytes of their content are scrambled too. An entry has a type of up to three letters, a name of up to eight, and an optional number. If two entries have the same type and name, the last one counts. The shareware archives are version 0x301. References: `Resource::Init`, `Resource::Reindex` and `Resource::Crypt` in NBlood.
 
 ## Rules
 

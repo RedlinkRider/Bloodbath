@@ -1,0 +1,5 @@
+/// Readers for the game's file formats. They take bytes and never open files.
+Package {
+    name: "resources"
+    caps: []
+}

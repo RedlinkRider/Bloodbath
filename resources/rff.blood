@@ -1,0 +1,155 @@
+/// Reads RFF archives, which hold the game's maps, palettes, animations and sounds.
+///
+/// ```blood
+/// let archive = resources.rff.Archive.from_vec(move bytes)?
+/// if archive.find("E1M1", "MAP") is .Some(index) { let map = archive.read(index)? }
+/// ```
+///
+/// Layout as in `Resource::Init` of NBlood.
+namespace resources.rff
+
+priv const HEADER_BYTES: u64 = 32
+priv const ENTRY_BYTES: u64 = 48
+/// How much of a scrambled entry is scrambled, from its start.
+priv const SCRAMBLED_BYTES: u64 = 256
+priv const FLAG_HAS_ID: u8 = 1
+priv const FLAG_SCRAMBLED: u8 = 16
+
+@derive(Eq, Show)
+pub enum Error {
+    /// The file does not start with an RFF header.
+    NotAnArchive,
+    /// The version is neither 2.x nor 3.x.
+    UnsupportedVersion { version: u16 },
+    /// The directory lies partly outside the file.
+    DirectoryOutsideFile { offset: u32, count: u32, file_size: u64 },
+    /// The content of an entry lies partly outside the file.
+    EntryOutsideFile { name: str, kind: str, offset: u32, size: u32, file_size: u64 },
+}
+
+/// One line of the directory.
+pub struct Entry {
+    /// Up to eight characters, in the archive's own spelling.
+    pub name: str,
+    /// Up to three letters, such as `MAP`.
+    pub kind: str,
+    /// The number some entries can also be found by.
+    pub id: Option<u32>,
+    pub offset: u32,
+    pub size: u32,
+    /// Whether the start of the content is scrambled. `Archive.read` undoes it.
+    pub scrambled: bool,
+}
+
+/// An archive in memory. It never changes after reading.
+pub struct Archive {
+    priv bytes: Vec<u8>,
+    priv version: u16,
+    priv entries: Vec<Entry>,
+}
+
+/// Reads the directory. An entry that lies outside the file is still listed; only reading it fails.
+pub fn Archive.from_vec(move bytes: Vec<u8>) -> Archive fails { Error } {
+    let file_size = bytes.len()
+    if file_size < HEADER_BYTES || bytes.view_of()[0..4] != b"RFF\x1a" { fail Error.NotAnArchive }
+    let version = u16_at(bytes, 4)
+    let major = version >> 8
+    if major != 2 && major != 3 { fail Error.UnsupportedVersion { version } }
+    let offset = u32_at(bytes, 8)
+    let count = u32_at(bytes, 12)
+    // Both factors fit in 32 bits, so neither the product nor the sum can overflow.
+    let start = offset.to_u64()
+    let end = start + count.to_u64() * ENTRY_BYTES
+    if end > file_size { fail Error.DirectoryOutsideFile { offset, count, file_size } }
+
+    let directory = bytes.view_of()[start..end].to_vec()
+    if major == 3 { unscramble(mut directory, directory_key(version, offset)) }
+    let entries = Vec.with_capacity<Entry>(count.to_u64())
+    for i in 0..count.to_u64() {
+        entries.push(read_entry(directory.view_of()[i * ENTRY_BYTES..(i + 1) * ENTRY_BYTES]))
+    }
+    Archive { bytes, version, entries }
+}
+
+pub fn Archive.version(a: Archive) -> u16 { a.version }
+
+pub fn Archive.entries(a: Archive) -> [Entry] { a.entries.view_of() }
+
+/// The index of an entry, whatever the case of its letters. Of several equal entries the last one
+/// counts, as in `Resource::Reindex`.
+pub fn Archive.find(a: Archive, name: str, kind: str) -> Option<u64> {
+    let found: Option<u64> = .None
+    for i in 0..a.entries.len() {
+        let same = std.text.eq_ignore_ascii_case(a.entries[i].name, name)
+            && std.text.eq_ignore_ascii_case(a.entries[i].kind, kind)
+        if same { found = .Some(i) }
+    }
+    found
+}
+
+/// The content of an entry, unscrambled. `index` counts from 0 in directory order.
+pub fn Archive.read(a: Archive, index: u64) -> Vec<u8> fails { Error } requires index < a.entries.len() {
+    let entry: view Entry = a.entries[index]
+    let start = entry.offset.to_u64()
+    let end = start + entry.size.to_u64()
+    let file_size = a.bytes.len()
+    if end > file_size {
+        fail Error.EntryOutsideFile {
+            name: entry.name.clone(),
+            kind: entry.kind.clone(),
+            offset: entry.offset,
+            size: entry.size,
+            file_size,
+        }
+    }
+    let content = a.bytes.view_of()[start..end].to_vec()
+    if entry.scrambled {
+        let scrambled = std.num.min(content.len(), SCRAMBLED_BYTES)
+        unscramble(mut content.slice_mut(0, scrambled), 0)
+    }
+    content
+}
+
+priv fn read_entry(raw: [u8]) -> Entry {
+    let flags = raw[32]
+    let id = u32_at(raw, 44)
+    Entry {
+        name: text_field(raw[36..44]),
+        kind: text_field(raw[33..36]),
+        id: if flags & FLAG_HAS_ID != 0 { .Some(id) } else { .None },
+        offset: u32_at(raw, 16),
+        size: u32_at(raw, 20),
+        scrambled: flags & FLAG_SCRAMBLED != 0,
+    }
+}
+
+/// Text that ends at the first zero byte, or fills the whole field.
+priv fn text_field(raw: [u8]) -> str {
+    std.text.from_utf8_lossy(raw[..raw.find_byte(0, raw.len(), 0)])
+}
+
+/// The original computes this in 16 bits, so it wraps on purpose.
+@overflow(wrap)
+priv fn directory_key(version: u16, offset: u32) -> u16 {
+    offset.to_u16() * ((version & 0xff) + 1)
+}
+
+/// Scrambling and unscrambling are the same operation. As in `Resource::Crypt`.
+@overflow(wrap)
+priv fn unscramble(mut bytes: [u8], start_key: u16) {
+    let key = start_key
+    for i in 0..bytes.len() {
+        bytes[i] = bytes[i] ^ (key >> 1).to_u8()
+        key += 1
+    }
+}
+
+/// The caller has checked that both bytes are there.
+priv fn u16_at(bytes: [u8], at: u64) -> u16 {
+    bytes[at].to_u16() | bytes[at + 1].to_u16() << 8
+}
+
+/// The caller has checked that all four bytes are there.
+priv fn u32_at(bytes: [u8], at: u64) -> u32 {
+    u16_at(bytes, at).to_u32() | u16_at(bytes, at + 2).to_u32() << 16
+}

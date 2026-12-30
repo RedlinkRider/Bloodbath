@@ -4,7 +4,11 @@ How to state what works, without turning a plan or a successful start into a cla
 
 ## Current status
 
-Nothing is implemented. Every release, map and feature is **Untested**.
+Nothing can be played. Every release, map and feature is **Untested**, except:
+
+| What | Status | Evidence and limits |
+|---|---|---|
+| Reading `BLOOD.RFF`, `GUI.RFF` and `SOUNDS.RFF` of the shareware release | **Implemented** | 2026-12-31: names, sizes and checksums of all 636, 7 and 1,196 entries match a separate reading in Python. Says nothing about understanding what the entries hold |
 
 ## Target
 

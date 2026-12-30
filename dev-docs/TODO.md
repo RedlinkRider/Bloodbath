@@ -8,7 +8,7 @@ Keep near-term items concrete. Keep distant items coarse until their prerequisit
 
 Work through these in order. Expand a step only when it becomes active.
 
-- [ ] Read `.RFF` archives and list their contents.
+- [ ] List the contents of an `.RFF` archive from the command line. The reader exists in the `resources` package.
 - [ ] Read palettes and `.ART` tiles, and show one image. This needs a complete set of game data; the set examined so far has no `.ART` file.
 - [ ] Load a map and draw it from above in 2D.
 - [ ] Draw the map in 3D and walk around in it. Build maps have no BSP tree: drawing starts in the player's sector and continues through portal walls into its neighbours. Floors can slope.

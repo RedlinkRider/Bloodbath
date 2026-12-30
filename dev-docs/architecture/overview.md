@@ -1,6 +1,6 @@
 # Architecture overview
 
-Status: design direction. No engine code exists yet.
+Status: design direction, except for the resource readers [listed below](#packages).
 
 ## The guiding question
 
@@ -25,6 +25,17 @@ Each may use the ones below it, never the ones above.
 The engine builds a level from decoded data; it does not read archives. The renderer and sound do not depend on the engine. The application or scene layer carries values between them.
 
 Start as one package. Split off a layer when a second program needs it alone, when it needs C code or different `caps`, or when mixing them causes mistakes. Size alone is no reason. Until then, keep the direction by namespace and check it in review.
+
+### Packages
+
+`workspace.blood` lists them:
+
+| Package | Holds | May use |
+|---|---|---|
+| `resources` | Readers for the game's file formats. So far: RFF archives | Nothing from the computer: bytes in, data out |
+| `bloodbath` | The program. So far it only prints a greeting | Not restricted yet |
+
+`resources` is a package of its own so that tools can use it without the game, and so that `caps: []` keeps it from opening files.
 
 ## Inside the engine
 

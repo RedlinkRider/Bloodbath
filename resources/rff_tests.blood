@@ -1,0 +1,165 @@
+/// All archives here are built in code; none of their content comes from the game.
+namespace resources.rff
+
+priv struct Item { name: str, kind: str, flags: u8 = 0, id: u32 = 0, content: Vec<u8> }
+
+/// Undoes itself, so it both scrambles and unscrambles. Written apart from the code under test.
+@overflow(wrap)
+priv fn xor_from(mut bytes: Vec<u8>, from: u64, to: u64, key: u64) {
+    for i in from..to { bytes[i] = bytes[i] ^ (((key + i - from) & 0xffff) >> 1).to_u8() }
+}
+
+priv fn push_padded(mut out: Vec<u8>, text: str, width: u64) {
+    let raw = std.bytes.of_str(text)
+    for i in 0..width { out.push(if i < raw.len() { raw[i] } else { 0 }) }
+}
+
+/// Header, contents, then the directory, as in the game's own archives.
+priv fn build(version: u16, items: [Item]) -> Vec<u8> {
+    let out = Vec.new<u8>()
+    let directory = Vec.new<u8>()
+    out.push_bytes(b"RFF\x1a")
+    out.push_u16_le(version)
+    push_padded(mut out, "", 26)
+    for item in items {
+        let at = out.len()
+        push_padded(mut directory, "", 16)
+        directory.push_u32_le(at.to_u32())
+        directory.push_u32_le(item.content.len().to_u32())
+        push_padded(mut directory, "", 8)
+        directory.push(item.flags)
+        push_padded(mut directory, item.kind, 3)
+        push_padded(mut directory, item.name, 8)
+        directory.push_u32_le(item.id)
+        out.push_bytes(item.content)
+        if item.flags & 16 != 0 { xor_from(mut out, at, std.num.min(at + 256, out.len()), 0) }
+    }
+    let start = out.len()
+    out.put_u32_le(8, start.to_u32())
+    out.put_u32_le(12, items.len().to_u32())
+    out.push_bytes(directory)
+    if version >> 8 == 3 {
+        let end = out.len()
+        xor_from(mut out, start, end, start * ((version & 0xff).to_u64() + 1))
+    }
+    out
+}
+
+priv fn counting(length: u64) -> Vec<u8> {
+    let out = Vec.new<u8>()
+    for i in 0..length { out.push((i % 251).to_u8()) }
+    out
+}
+
+priv fn sample(version: u16) -> Vec<u8> {
+    build(version, [
+        Item { name: "FIRST", kind: "MAP", flags: 16, content: counting(600) },
+        Item { name: "EIGHTLET", kind: "SEQ", flags: 1, id: 70000, content: counting(40) },
+        Item { name: "EMPTY", kind: "TXT", content: [] },
+    ])
+}
+
+test "lists and reads entries of both versions" {
+    for version in [0x200u16, 0x300, 0x301] {
+        let archive = Archive.from_vec(sample(version))?
+        assert archive.version() == version
+        assert archive.entries().len() == 3
+        assert archive.entries()[0].name == "FIRST"
+        assert archive.entries()[0].kind == "MAP"
+        assert archive.entries()[0].id == .None
+        assert archive.entries()[1].name == "EIGHTLET"
+        assert archive.entries()[1].id == .Some(70000)
+        assert archive.read(0)? == counting(600)
+        assert archive.read(1)? == counting(40)
+        assert archive.read(2)?.is_empty()
+    }
+}
+
+test "an archive may be empty" {
+    let archive = Archive.from_vec(build(0x301, []))?
+    assert archive.entries().is_empty()
+    assert archive.find("FIRST", "MAP") == .None
+}
+
+test "finds by name and type in any case" {
+    let archive = Archive.from_vec(sample(0x301))?
+    assert archive.find("first", "map") == .Some(0)
+    assert archive.find("FIRST", "SEQ") == .None
+}
+
+test "the last of several equal entries counts" {
+    let archive = Archive.from_vec(build(0x200, [
+        Item { name: "A", kind: "TXT", content: b"old".to_vec() },
+        Item { name: "A", kind: "TXT", content: b"new".to_vec() },
+    ]))?
+    assert archive.find("A", "TXT") == .Some(1)
+}
+
+/// The directory lies beyond 64 KiB, so its key no longer fits in 16 bits.
+test "the directory key wraps" {
+    let archive = Archive.from_vec(build(0x301, [Item { name: "BIG", kind: "RAW", content: counting(100_000) }]))?
+    assert archive.find("BIG", "RAW") == .Some(0)
+}
+
+priv fn error_of(move bytes: Vec<u8>) -> Option<Error> {
+    match move (try Archive.from_vec(move bytes)) { .Ok(_) => .None, .Err(e) => .Some(e) }
+}
+
+test "refuses other files and versions" {
+    assert error_of([]) == .Some(.NotAnArchive)
+    assert error_of(counting(100)) == .Some(.NotAnArchive)
+    let short = sample(0x301)
+    short.truncate(31)
+    assert error_of(short) == .Some(.NotAnArchive)
+    assert error_of(build(0x100, [])) == .Some(.UnsupportedVersion { version: 0x100 })
+}
+
+test "refuses a directory outside the file" {
+    let cut = sample(0x301)
+    cut.truncate(cut.len() - 1)
+    assert error_of(cut) is .Some(.DirectoryOutsideFile { .. })
+    let huge = sample(0x301)
+    huge.put_u32_le(8, std.u32.MAX)
+    huge.put_u32_le(12, std.u32.MAX)
+    assert error_of(huge) is .Some(.DirectoryOutsideFile { .. })
+}
+
+test "an entry outside the file is listed but not read" {
+    let bytes = sample(0x200)
+    let directory = bytes.len() - 3 * 48
+    bytes.put_u32_le(directory + 20, std.u32.MAX)
+    let archive = Archive.from_vec(bytes)?
+    assert archive.entries().len() == 3
+    let refused = match move (try archive.read(0)) {
+        .Err(.EntryOutsideFile { name, .. }) => name == "FIRST",
+        _ => false,
+    }
+    assert refused
+    assert archive.read(1)? == counting(40)
+}
+
+/// Whether each entry that can be read has the size the directory gives. True if there is no archive.
+priv fn sizes_agree(move bytes: Vec<u8>) -> bool {
+    match move (try Archive.from_vec(move bytes)) {
+        .Err(_) => true,
+        .Ok(archive) => {
+            for i in 0..archive.entries().len() {
+                if (try archive.read(i)) is .Ok(content) {
+                    if content.len() != archive.entries()[i].size.to_u64() { return false }
+                }
+            }
+            true
+        },
+    }
+}
+
+/// Any damage gives an error or an archive, never a trap.
+test "survives damaged bytes" (seed: u64, mut t: std.Tape) {
+    let bytes = sample(if seed % 2 == 0 { 0x200 } else { 0x301 })
+    for _ in 0..t.pick(12) {
+        let at = t.pick(bytes.len())
+        bytes[at] = t.pick(256).to_u8()
+    }
+    bytes.truncate(t.pick(bytes.len() + 1))
+    assert sizes_agree(bytes)
+}

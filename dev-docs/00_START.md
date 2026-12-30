@@ -30,7 +30,7 @@ By subject:
 * [Developer tools](developer-tools.md): tools for us, not for players.
 * [Changelog and versions](changelog-policy.md).
 
-The architecture documents describe intended design. Bloodbath has no engine code yet, so nothing in them is a claim that something works. When code lands, its change updates them to say what exists.
+The architecture documents describe intended design. Most of it does not exist yet; each document says what does, and nothing else in them is a claim that something works. When code lands, its change updates them to say what exists.
 
 ## Principles
 
