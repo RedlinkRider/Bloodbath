@@ -64,11 +64,11 @@ pub struct Archive {
 pub fn Archive.from_vec(move bytes: Vec<u8>) -> Archive fails { Error } {
     let file_size = bytes.len()
     if file_size < HEADER_BYTES || bytes.view_of()[0..4] != b"RFF\x1a" { fail Error.NotAnArchive }
-    let version = u16_at(bytes, 4)
+    let version = resources.u16_at(bytes, 4)
     let major = version >> 8
     if major != 2 && major != 3 { fail Error.UnsupportedVersion { version } }
-    let offset = u32_at(bytes, 8)
-    let count = u32_at(bytes, 12)
+    let offset = resources.u32_at(bytes, 8)
+    let count = resources.u32_at(bytes, 12)
     // Both factors fit in 32 bits, so neither the product nor the sum can overflow.
     let start = offset.to_u64()
     let end = start + count.to_u64() * ENTRY_BYTES
@@ -124,13 +124,13 @@ pub fn Archive.read(a: Archive, index: u64) -> Vec<u8> fails { Error } requires 
 
 priv fn read_entry(raw: [u8]) -> Entry {
     let flags = raw[32]
-    let id = u32_at(raw, 44)
+    let id = resources.u32_at(raw, 44)
     Entry {
         name: text_field(raw[36..44]),
         kind: text_field(raw[33..36]),
         id: if flags & FLAG_HAS_ID != 0 { .Some(id) } else { .None },
-        offset: u32_at(raw, 16),
-        size: u32_at(raw, 20),
+        offset: resources.u32_at(raw, 16),
+        size: resources.u32_at(raw, 20),
         scrambled: flags & FLAG_SCRAMBLED != 0,
     }
 }
@@ -154,14 +154,4 @@ priv fn unscramble(mut bytes: [u8], start_key: u16) {
         bytes[i] = bytes[i] ^ (key >> 1).to_u8()
         key += 1
     }
-}
-
-/// The caller has checked that both bytes are there.
-priv fn u16_at(bytes: [u8], at: u64) -> u16 {
-    bytes[at].to_u16() | bytes[at + 1].to_u16() << 8
-}
-
-/// The caller has checked that all four bytes are there.
-priv fn u32_at(bytes: [u8], at: u64) -> u32 {
-    u16_at(bytes, at).to_u32() | u16_at(bytes, at + 2).to_u32() << 16
 }

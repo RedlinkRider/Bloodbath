@@ -1,0 +1,108 @@
+/// All tiles here are made up.
+namespace resources.art
+
+@derive(Copy)
+priv struct Size { width: u16, height: u16 }
+
+/// Tiles from number `first` on. The pixels of the whole file count up from 0.
+priv fn build(first: u32, sizes: [Size]) -> Vec<u8> {
+    let out = Vec.new<u8>()
+    out.push_u32_le(1)
+    // Wrong on purpose, as in the shareware release.
+    out.push_u32_le(9999)
+    out.push_u32_le(first)
+    out.push_u32_le(first + sizes.len().to_u32() - 1)
+    let pixels: u64 = 0
+    for size in sizes { out.push_u16_le(size.width) }
+    for size in sizes {
+        out.push_u16_le(size.height)
+        pixels += size.width.to_u64() * size.height.to_u64()
+    }
+    for i in 0..sizes.len() { out.push_u32_le(100 + i.to_u32()) }
+    for i in 0..pixels { out.push((i % 256).to_u8()) }
+    out
+}
+
+/// Tiles 256 (3 wide, 2 high), 257 (none) and 258 (1 wide, 4 high).
+priv fn sample() -> Vec<u8> {
+    build(256, [Size { width: 3, height: 2 }, Size { width: 0, height: 0 }, Size { width: 1, height: 4 }])
+}
+
+test "reads tiles by their number in the game" {
+    let file = TileFile.from_vec(sample())?
+    assert file.first() == 256
+    assert file.last() == 258
+    let assert .Some(tile) = file.read(258)?
+    assert tile.width == 1 && tile.height == 4
+    assert tile.animation == 102
+    assert tile.pixels == [6, 7, 8, 9]
+}
+
+test "pixels are stored by column" {
+    let file = TileFile.from_vec(sample())?
+    let assert .Some(tile) = file.read(256)?
+    assert tile.color_at(0, 0) == 0
+    assert tile.color_at(0, 1) == 1
+    assert tile.color_at(1, 0) == 2
+    assert tile.color_at(2, 1) == 5
+}
+
+test "tiles without a picture are none" {
+    let file = TileFile.from_vec(sample())?
+    for tile in [0u32, 255, 257, 259, std.u32.MAX] { assert file.read(tile)? is .None }
+}
+
+priv fn error_of(move bytes: Vec<u8>) -> Option<Error> {
+    match move (try TileFile.from_vec(move bytes)) { .Ok(_) => .None, .Err(e) => .Some(e) }
+}
+
+test "refuses damaged headers and tables" {
+    assert error_of([]) == .Some(.NotAnArtFile)
+    let version = sample()
+    version.put_u32_le(0, 2)
+    assert error_of(version) == .Some(.UnsupportedVersion { version: 2 })
+    let reversed = sample()
+    reversed.put_u32_le(12, 255)
+    assert error_of(reversed) == .Some(.ReversedRange { first: 256, last: 255 })
+    let endless = sample()
+    endless.put_u32_le(8, 0)
+    endless.put_u32_le(12, std.u32.MAX)
+    assert error_of(endless) is .Some(.TablesOutsideFile { .. })
+    let cut = sample()
+    cut.truncate(16 + 3 * 8 - 1)
+    assert error_of(cut) is .Some(.TablesOutsideFile { .. })
+}
+
+test "a cut-off tile is refused, those before it are not" {
+    let bytes = sample()
+    bytes.truncate(bytes.len() - 1)
+    let file = TileFile.from_vec(bytes)?
+    assert file.read(256)? is .Some(_)
+    assert (try file.read(258)) is .Err(.TileOutsideFile { tile: 258, .. })
+}
+
+/// Whether each tile that can be read has as many pixels as its size says.
+priv fn sizes_agree(move bytes: Vec<u8>) -> bool {
+    match move (try TileFile.from_vec(move bytes)) {
+        .Err(_) => true,
+        .Ok(file) => {
+            for tile in file.first()..=file.last() {
+                if (try file.read(tile)) is .Ok(.Some(found)) {
+                    if found.pixels.len() != found.width.to_u64() * found.height.to_u64() { return false }
+                }
+            }
+            true
+        },
+    }
+}
+
+/// Any damage gives an error or tiles, never a trap.
+test "survives damaged bytes" (seed: u64, mut t: std.Tape) {
+    let bytes = sample()
+    for _ in 0..t.pick(8) + seed % 2 {
+        let at = t.pick(bytes.len())
+        bytes[at] = t.pick(256).to_u8()
+    }
+    bytes.truncate(t.pick(bytes.len() + 1))
+    assert sizes_agree(bytes)
+}

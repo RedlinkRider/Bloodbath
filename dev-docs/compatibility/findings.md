@@ -19,11 +19,20 @@ Never include game content. Give only what is needed to find the case in one's o
 
 ## Findings
 
+### 2026-12-31: The shareware tile file gives a wrong number of tiles
+
+- Observed with: `SHARE000.ART`, shareware release.
+- Symptom: the header says 3,996 tiles, but the tables hold 4,096, for tiles 0 to 4095.
+- Cause: the number in the header is not kept up to date. NBlood ignores it too (`artReadHeader`).
+- Recovery: we take the number of tiles from the first and last tile number.
+- Regression: the files built in `resources/art_tests.blood` give a wrong number on purpose.
+- Scope: with 4,096 entries, the tables and pixels end exactly at the end of the file. No other release was checked.
+
 ### 2026-12-30: A set of game files without tiles crashes NBlood
 
-- Observed with: a contributor's files, probably the shareware release, without any `.ART` file; NBlood `af094bfa6`.
+- Observed with: a contributor's files, the shareware release; NBlood `af094bfa6`.
 - Symptom: segmentation fault right after "Initializing dynamic fire".
-- Cause: loading tiles reports success although none were found. The fire effect then writes to tile 2342, which has no memory. Read from two core dumps and `tileInit` and `DoFireFrame`; not retested with the tiles in place.
+- Cause: NBlood looks only for `TILES000.ART` and so on, while the shareware tiles are in `SHARE000.ART`. An earlier version of this entry wrongly said that the set had no `.ART` file. Loading tiles reports success although none were found. The fire effect then writes to tile 2342, which has no memory. Read from two core dumps and `tileInit` and `DoFireFrame`; not retested with the tiles in place.
 - Recovery: none in Bloodbath yet. It must report the missing files by name; see the [TODO](../TODO.md#mandatory-for-next-release).
 - Regression: none yet.
 - Scope: NBlood on Linux only.

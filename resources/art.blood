@@ -1,0 +1,109 @@
+/// Reads ART files, which hold the game's tiles: pictures of palette indexes, known by number.
+///
+/// Layout as in `artReadHeader` and `artReadManifest` of NBlood.
+namespace resources.art
+
+priv const HEADER_BYTES: u64 = 16
+/// Width, height and animation of one tile.
+priv const TABLE_BYTES: u64 = 2 + 2 + 4
+
+@derive(Eq, Show, Copy)
+pub enum Error {
+    /// The file is too short for its header.
+    NotAnArtFile,
+    UnsupportedVersion { version: u32 },
+    /// The last tile number is lower than the first.
+    ReversedRange { first: u32, last: u32 },
+    /// The tables of sizes lie partly outside the file.
+    TablesOutsideFile { first: u32, last: u32, file_size: u64 },
+    /// The pixels of a tile lie partly outside the file.
+    TileOutsideFile { tile: u32, offset: u64, size: u64, file_size: u64 },
+}
+
+/// What is wrong, in words for a person. The caller adds which file it is.
+pub fn Error.message(e: Error) -> str {
+    match e {
+        .NotAnArtFile => "not an ART file",
+        .UnsupportedVersion { version } => "not an ART file, or unsupported version $version",
+        .ReversedRange { first, last } => "damaged: its tiles run from $first to $last",
+        .TablesOutsideFile { first, last, file_size } =>
+            "damaged or cut off: no room for tiles $first to $last in $file_size bytes",
+        .TileOutsideFile { tile, offset, size, file_size } =>
+            "damaged or cut off: tile $tile has $size bytes at byte $offset, but the file has $file_size bytes",
+    }
+}
+
+/// One picture.
+pub struct Tile {
+    pub width: u16,
+    pub height: u16,
+    /// Animation and drawing offsets as stored. TODO: decode when sprites are drawn.
+    pub animation: u32,
+    /// Palette indexes, column by column, each from top to bottom.
+    pub pixels: Vec<u8>,
+}
+
+/// The palette index at a place counted from the top left corner.
+pub fn Tile.color_at(t: Tile, x: u16, y: u16) -> u8 requires x < t.width && y < t.height {
+    t.pixels[x.to_u64() * t.height.to_u64() + y.to_u64()]
+}
+
+@derive(Copy)
+priv struct Place { width: u16, height: u16, animation: u32, offset: u64 }
+
+/// An ART file in memory. It never changes after reading.
+pub struct TileFile {
+    priv bytes: Vec<u8>,
+    priv first: u32,
+    priv places: Vec<Place>,
+}
+
+/// Reads the tables. A tile that lies outside the file is only refused when it is read.
+pub fn TileFile.from_vec(move bytes: Vec<u8>) -> TileFile fails { Error } {
+    let file_size = bytes.len()
+    if file_size < HEADER_BYTES { fail Error.NotAnArtFile }
+    let version = resources.u32_at(bytes, 0)
+    if version != 1 { fail Error.UnsupportedVersion { version } }
+    // The number of tiles at byte 4 is not reliable; the original's tools and ports ignore it.
+    let first = resources.u32_at(bytes, 8)
+    let last = resources.u32_at(bytes, 12)
+    if last < first { fail Error.ReversedRange { first, last } }
+    let count = (last - first).to_u64() + 1
+    let offset = HEADER_BYTES + count * TABLE_BYTES
+    if offset > file_size { fail Error.TablesOutsideFile { first, last, file_size } }
+
+    let heights = HEADER_BYTES + count * 2
+    let animations = heights + count * 2
+    let places = Vec.with_capacity<Place>(count)
+    for i in 0..count {
+        let width = resources.u16_at(bytes, HEADER_BYTES + i * 2)
+        let height = resources.u16_at(bytes, heights + i * 2)
+        places.push(Place { width, height, animation: resources.u32_at(bytes, animations + i * 4), offset })
+        // Cannot overflow: there are fewer tiles than bytes in the file, each below 4 GiB.
+        offset += width.to_u64() * height.to_u64()
+    }
+    TileFile { bytes, first, places }
+}
+
+pub fn TileFile.first(f: TileFile) -> u32 { f.first }
+
+/// The number of the last tile the file has a place for.
+pub fn TileFile.last(f: TileFile) -> u32 { f.first + (f.places.len() - 1).to_u32() }
+
+/// A tile by its number in the game, or `.None` if this file has no picture for it.
+pub fn TileFile.read(f: TileFile, tile: u32) -> Option<Tile> fails { Error } {
+    if tile < f.first || tile > f.last() { return .None }
+    let place = f.places[(tile - f.first).to_u64()]
+    let size = place.width.to_u64() * place.height.to_u64()
+    if size == 0 { return .None }
+    let file_size = f.bytes.len()
+    if place.offset + size > file_size {
+        fail Error.TileOutsideFile { tile, offset: place.offset, size, file_size }
+    }
+    .Some(Tile {
+        width: place.width,
+        height: place.height,
+        animation: place.animation,
+        pixels: f.bytes.view_of()[place.offset..place.offset + size].to_vec(),
+    })
+}

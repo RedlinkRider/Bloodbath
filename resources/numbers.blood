@@ -1,0 +1,12 @@
+/// Little-endian numbers inside larger data, shared by the readers.
+namespace resources
+
+/// The caller has checked that both bytes are there.
+fn u16_at(bytes: [u8], at: u64) -> u16 {
+    bytes[at].to_u16() | bytes[at + 1].to_u16() << 8
+}
+
+/// The caller has checked that all four bytes are there.
+fn u32_at(bytes: [u8], at: u64) -> u32 {
+    u16_at(bytes, at).to_u32() | u16_at(bytes, at + 2).to_u32() << 16
+}

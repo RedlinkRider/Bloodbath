@@ -8,7 +8,7 @@ Keep near-term items concrete. Keep distant items coarse until their prerequisit
 
 Work through these in order. Expand a step only when it becomes active.
 
-- [ ] Read palettes and `.ART` tiles, and show one image. This needs a complete set of game data; the set examined so far has no `.ART` file.
+- [ ] Show one tile as an image. The readers for tiles and palettes exist in the `resources` package.
 - [ ] Load a map and draw it from above in 2D.
 - [ ] Draw the map in 3D and walk around in it. Build maps have no BSP tree: drawing starts in the player's sector and continues through portal walls into its neighbours. Floors can slope.
 - [ ] Add channels, the numbered messages map objects send each other, and use them for doors, switches and lifts.
@@ -17,10 +17,10 @@ Work through these in order. Expand a step only when it becomes active.
 ## Mandatory for next release
 
 - [ ] Support the shareware release of Blood as game data, alongside the full game. NBlood's README lists only the files of Blood 1.21, and the shareware set differs from it.
-  - [ ] Find out which files the shareware release ships and what its tile file is called. It may be `SHARE000.ART` instead of `TILES000.ART` to `TILES017.ART`; this is unconfirmed, as the set examined so far had no `.ART` file.
+  - [ ] Find out which files the shareware release ships in full, and its exact version. Its tile file is `SHARE000.ART` instead of `TILES000.ART` to `TILES017.ART`.
   - [ ] Detect which release the player's files belong to.
   - [ ] Offer only the content that is present. The `BLOOD.INI` examined names four episodes but lists maps only for the first, `e1m1` to `e1m8`.
-- [ ] Report missing or incomplete game data with an error that names the files, and exit cleanly. NBlood (`af094bfa6`) crashes with a segmentation fault when no `.ART` file is found.
+- [ ] Report missing or incomplete game data with an error that names the files, and exit cleanly. NBlood (`af094bfa6`) crashes with a segmentation fault when it finds no `TILES000.ART`, as with the shareware release.
 
 ## Window, input and sound
 

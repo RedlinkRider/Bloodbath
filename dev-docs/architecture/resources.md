@@ -1,6 +1,6 @@
 # Resources
 
-Status: the readers for RFF archives and palettes exist, in the `resources` package. The rest is design direction.
+Status: the readers for RFF archives, ART files and palettes exist, in the `resources` package. The rest is design direction.
 
 ## Decision
 
@@ -19,11 +19,13 @@ Readers do not know the store, and callers of the store do not see reader types.
 | `BLOOD.RFF` | Maps, palettes, animations, voxels and more |
 | `GUI.RFF` | Menu and window parts |
 | `SOUNDS.RFF` | Sound definitions and samples |
-| `TILES*.ART` | Pictures, called tiles |
+| `TILES000.ART` to `TILES017.ART`, or `SHARE000.ART` in the shareware release | Pictures, called tiles |
 | `SURFACE.DAT`, `VOXEL.DAT` | A surface material and a voxel number per tile |
 | `BLOOD.INI` | Episodes, levels, titles, music and messages |
 
 An RFF archive starts with the signature `RFF` and byte 0x1A, a version, the position of its directory and the number of entries. In version 3 archives the directory is scrambled with a simple key. Entries can carry a flag saying that the first 256 bytes of their content are scrambled too. An entry has a type of up to three letters, a name of up to eight, and an optional number. If two entries have the same type and name, the last one counts. The shareware archives are version 0x301. References: `Resource::Init`, `Resource::Reindex` and `Resource::Crypt` in NBlood.
+
+An ART file starts with version 1, a number of tiles that cannot be trusted, and the numbers of its first and last tile. Then come all widths, all heights, all animation data, and the pixels: one palette index per byte, column by column. A tile of width or height 0 has no picture. References: `artReadHeader` and `artReadManifest` in NBlood.
 
 A palette is a PAL entry of 768 bytes: red, green and blue for each of 256 colors, from 0 to 255. The game's main palette is `BLOOD.PAL` in `BLOOD.RFF`. Color 255 means see-through in pictures with holes, and black elsewhere. Reference: `scrLoadPalette` in NBlood.
 
@@ -52,4 +54,4 @@ Loading reports its stages, so a screen can show them without the reader knowing
 ## Open questions
 
 * Which add-on formats come first, and how do they override single tiles?
-* How are the shareware release's files named? See the [TODO](../TODO.md).
+* Which files does the shareware release ship in full? See the [TODO](../TODO.md).
