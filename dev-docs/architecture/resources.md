@@ -31,6 +31,8 @@ A palette is a PAL entry of 768 bytes: red, green and blue for each of 256 color
 
 A map is a MAP entry. It starts with the signature `BLM` and byte 0x1A and a version, then a header, the sky tiles, and all sectors, walls and sprites. If a sector, wall or sprite has extra data, that follows it directly. The last four bytes are a checksum (CRC-32) of everything before them, and the original refuses a map whose checksum is wrong. The shareware maps are version 6.3. Version 7 maps are also scrambled; the reader refuses them for now. The header holds a starting place, but it counts only for a player without a start marker (sprite type 1). All shareware maps have eight markers, and the place in the header lies elsewhere. References: `dbLoadMap` and `warpInit` in NBlood.
 
+A sector's floor and ceiling each have a height, a slope, a tile, a shade, a palette, offsets and flags; a wall has a tile, a shade, a palette, repeats, offsets and flags. A slope rises with the distance from the sector's first wall, 4,096 being 45 degrees, but counts only if its flag is set. The meaning of each flag that we read is next to its name in `resources/map.blood`. References: `buildtypes.h` and `getzsofslopeptr` in NBlood.
+
 ## Rules
 
 * Look up by type and name, or type and number. Fold case in one place, and keep the original spelling for messages.

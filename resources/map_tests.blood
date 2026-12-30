@@ -14,7 +14,10 @@ priv fn push_wall(mut out: Vec<u8>, x: i32, y: i32, next: u16, next_sector: u16,
     let fields = Vec.new<u8>()
     fields.push_u32_le(x.to_u32())
     fields.push_u32_le(y.to_u32())
-    for number in [next, NONE, next_sector] { fields.push_u16_le(number) }
+    // The wall behind has the same number as the sector behind. Then flags and two pictures.
+    for number in [next, next_sector, next_sector, 260, 300, 301] { fields.push_u16_le(number) }
+    // Shade, palette, repeats, offsets.
+    fields.push_bytes([0xfbu8, 2, 3, 4, 5, 6])
     push_record(mut out, fields, 32, extra)
 }
 
@@ -40,6 +43,12 @@ priv fn sample() -> Vec<u8> {
     sector.push_u16_le(3)
     sector.push_u32_le(0xffff_f000)
     sector.push_u32_le(4096)
+    for number in [1u16, 66, 400, 0xfc18] { sector.push_u16_le(number) }
+    // Shade, palette, offsets.
+    sector.push_bytes([0xf9u8, 11, 12, 13])
+    for number in [401u16, 1000] { sector.push_u16_le(number) }
+    sector.push_bytes([14u8, 15, 16, 17])
+    sector.push(18)
     push_record(mut out, sector, 40, 1)
     out.push_bytes([0xddu8; 60])
 
@@ -73,10 +82,28 @@ test "reads every part of a map" {
     assert map.sectors.len() == 1 && map.walls.len() == 3 && map.sprites.len() == 1
     let sector = map.sectors[0]
     assert sector.first_wall == 0 && sector.wall_count == 3
-    assert sector.ceiling_z == -4096 && sector.floor_z == 4096
     let sprite = map.sprites[0]
     assert sprite.x == 5 && sprite.y == -6 && sprite.z == 7
     assert sprite.sector == .Some(0) && sprite.status == 6 && sprite.angle == 1024 && sprite.kind == 202
+}
+
+test "reads the look of surfaces and walls" {
+    let map = Map.from_bytes(sample())?
+    let sector = map.sectors[0]
+    let ceiling = sector.ceiling
+    assert ceiling.z == -4096 && ceiling.slope == -1000 && ceiling.picture == 400
+    assert ceiling.shade == -7 && ceiling.palette == 11 && ceiling.x_offset == 12 && ceiling.y_offset == 13
+    assert ceiling.has(Surface.SKY) && !ceiling.has(Surface.SLOPED)
+    let floor = sector.floor
+    assert floor.z == 4096 && floor.slope == 1000 && floor.picture == 401
+    assert floor.shade == 14 && floor.palette == 15 && floor.x_offset == 16 && floor.y_offset == 17
+    assert floor.has(Surface.SLOPED) && floor.has(Surface.ALONG_WALL) && !floor.has(Surface.SKY)
+    assert sector.visibility == 18
+    let wall = map.walls[1]
+    assert wall.picture == 300 && wall.cover_picture == 301 && wall.next_wall == .Some(0)
+    assert wall.shade == -5 && wall.palette == 2
+    assert wall.x_repeat == 3 && wall.y_repeat == 4 && wall.x_offset == 5 && wall.y_offset == 6
+    assert wall.has(Wall.ALIGN_BOTTOM) && wall.has(Wall.FLIP_Y) && !wall.has(Wall.FLIP_X)
 }
 
 test "walls know their end and what is behind them" {

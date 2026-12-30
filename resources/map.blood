@@ -58,9 +58,42 @@ pub struct Start { pub x: i32, pub y: i32, pub z: i32, pub angle: i16, pub secto
 pub struct Sector {
     pub first_wall: u16,
     pub wall_count: u16,
-    pub ceiling_z: i32,
-    pub floor_z: i32,
+    pub ceiling: Surface,
+    pub floor: Surface,
+    /// How fast it gets dark with distance here, added to the level's own value.
+    pub visibility: u8,
 }
+
+/// A floor or a ceiling.
+@derive(Copy)
+pub struct Surface {
+    /// Height at the sector's first wall. Without `SLOPED` it is the same everywhere.
+    pub z: i32,
+    /// Rise per distance from the first wall, where 4,096 is 45 degrees. Counts only with `SLOPED`.
+    pub slope: i16,
+    /// The number of its tile.
+    pub picture: u16,
+    /// Higher is darker.
+    pub shade: i8,
+    /// Which recoloring to use.
+    pub palette: u8,
+    pub x_offset: u8,
+    pub y_offset: u8,
+    /// A sum of the `Surface` constants, and of bits nothing reads yet.
+    pub flags: u16,
+}
+
+pub const Surface.SKY: u16 = 1
+pub const Surface.SLOPED: u16 = 2
+pub const Surface.SWAP_XY: u16 = 4
+/// The picture is drawn at half the size.
+pub const Surface.HALF_SIZE: u16 = 8
+pub const Surface.FLIP_X: u16 = 16
+pub const Surface.FLIP_Y: u16 = 32
+/// The picture follows the sector's first wall instead of the map's axes.
+pub const Surface.ALONG_WALL: u16 = 64
+
+pub fn Surface.has(s: Surface, flag: u16) -> bool { s.flags & flag != 0 }
 
 @derive(Copy)
 pub struct Wall {
@@ -68,9 +101,39 @@ pub struct Wall {
     pub x: i32,
     pub y: i32,
     pub next_in_loop: u16,
+    /// The same wall as seen from the sector behind it.
+    pub next_wall: Option<u16>,
     /// The sector behind a portal wall, or `.None` for a solid wall.
     pub next_sector: Option<u16>,
+    /// The number of its tile.
+    pub picture: u16,
+    /// The tile that covers the opening of a masked or one-way wall.
+    pub cover_picture: u16,
+    /// Higher is darker.
+    pub shade: i8,
+    /// Which recoloring to use.
+    pub palette: u8,
+    /// How much of the picture fits: 8 pixels along the whole wall for each step.
+    pub x_repeat: u8,
+    /// How small the picture is upwards: at 8, a pixel covers 256 units of height, at 16 half of that.
+    pub y_repeat: u8,
+    pub x_offset: u8,
+    pub y_offset: u8,
+    /// A sum of the `Wall` constants, and of bits nothing reads yet.
+    pub flags: u16,
 }
+
+/// The part below the opening takes its look from the wall behind this one.
+pub const Wall.SWAP_BOTTOM: u16 = 2
+/// The picture hangs from the other end of the wall's height, as doors need it.
+pub const Wall.ALIGN_BOTTOM: u16 = 4
+pub const Wall.FLIP_X: u16 = 8
+pub const Wall.MASKED: u16 = 16
+/// The cover picture hides the opening from this side.
+pub const Wall.ONE_WAY: u16 = 32
+pub const Wall.FLIP_Y: u16 = 256
+
+pub fn Wall.has(w: Wall, flag: u16) -> bool { w.flags & flag != 0 }
 
 @derive(Copy)
 pub struct Sprite {
@@ -111,8 +174,9 @@ pub fn Map.from_bytes(bytes: [u8]) -> Map fails { Error } {
         sectors.push(Sector {
             first_wall: resources.u16_at(raw, 0),
             wall_count: resources.u16_at(raw, 2),
-            ceiling_z: i32_at(raw, 4),
-            floor_z: i32_at(raw, 8),
+            ceiling: read_surface(i32_at(raw, 4), resources.u16_at(raw, 12), raw[16..24]),
+            floor: read_surface(i32_at(raw, 8), resources.u16_at(raw, 14), raw[24..32]),
+            visibility: raw[32],
         })
     }
     let walls = Vec.new<Wall>()
@@ -122,7 +186,17 @@ pub fn Map.from_bytes(bytes: [u8]) -> Map fails { Error } {
             x: i32_at(raw, 0),
             y: i32_at(raw, 4),
             next_in_loop: resources.u16_at(raw, 8),
+            next_wall: number_at(raw, 10),
             next_sector: number_at(raw, 12),
+            flags: resources.u16_at(raw, 14),
+            picture: resources.u16_at(raw, 16),
+            cover_picture: resources.u16_at(raw, 18),
+            shade: raw[20].to_i8(),
+            palette: raw[21],
+            x_repeat: raw[22],
+            y_repeat: raw[23],
+            x_offset: raw[24],
+            y_offset: raw[25],
         })
     }
     let sprites = Vec.new<Sprite>()
@@ -150,6 +224,20 @@ pub fn Map.wall_end(m: Map, wall: Wall) -> Option<Wall> {
     if next < m.walls.len() { .Some(m.walls[next]) } else { .None }
 }
 
+/// `look` is the part of a sector's record that floor and ceiling have in the same form.
+priv fn read_surface(z: i32, flags: u16, look: [u8]) -> Surface {
+    Surface {
+        z,
+        flags,
+        picture: resources.u16_at(look, 0),
+        slope: i16_at(look, 2),
+        shade: look[4].to_i8(),
+        palette: look[5],
+        x_offset: look[6],
+        y_offset: look[7],
+    }
+}
+
 /// The next `size` bytes, moving `at` behind them.
 priv fn take(bytes: [u8], mut at: u64, size: u64) -> [u8] fails { Error } {
     let start = at
@@ -170,7 +258,7 @@ priv fn i16_at(bytes: [u8], at: u64) -> i16 { resources.u16_at(bytes, at).to_i16
 
 priv fn i32_at(bytes: [u8], at: u64) -> i32 { resources.u32_at(bytes, at).to_i32() }
 
-/// The number of a sector, where a negative one means none.
+/// The number of a sector or wall, where a negative one means none.
 priv fn number_at(bytes: [u8], at: u64) -> Option<u16> {
     let number = resources.u16_at(bytes, at)
     if number.to_i16() < 0 { .None } else { .Some(number) }
