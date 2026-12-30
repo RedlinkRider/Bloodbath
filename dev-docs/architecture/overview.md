@@ -33,9 +33,10 @@ Start as one package. Split off a layer when a second program needs it alone, wh
 | Package | Holds | May use |
 |---|---|---|
 | `resources` | Readers for the game's file formats. So far: RFF archives | Nothing from the computer: bytes in, data out |
-| `bloodbath` | The program. So far it only prints a greeting | Not restricted yet |
+| `devtools` | The [developer tools](../developer-tools.md): commands, their options and output | `resources`, files, the terminal |
+| `bloodbath` | The program. So far it only hands `dev` to the tools | Not restricted yet |
 
-`resources` is a package of its own so that tools can use it without the game, and so that `caps: []` keeps it from opening files.
+`resources` is a package of its own so that tools can use it without the game, and so that `caps: []` keeps it from opening files. `devtools` is one so that the tools stay apart from the game: neither `resources` nor `devtools` may depend on the game, and the game names `devtools` in one place only, where it sees the word `dev`.
 
 ## Inside the engine
 

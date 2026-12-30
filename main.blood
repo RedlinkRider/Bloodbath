@@ -1,13 +1,15 @@
 namespace bloodbath
 
-pub fn greet() -> str {
-    "hello from bloodbath\n"
-}
+priv const NOTHING_TO_PLAY: str = "Bloodbath cannot play the game yet. Run `bloodbath dev --help` for the development tools.\n"
 
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
-    std.sys.Stdio.write_out(greet())?
-}
-
-test "greets" {
-    assert greet() == "hello from bloodbath\n"
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    // The only place where the game touches the development tools.
+    if args.len() > 0 && args[0] == "dev" { return devtools.run(args.view_of()[1..]) }
+    if args.len() > 0 {
+        std.sys.Stdio.eprintln("bloodbath: unknown argument '${std.text.escape_term_hazards(args[0])}'")
+        return 2
+    }
+    std.sys.Stdio.write_out(NOTHING_TO_PLAY)?
+    0
 }

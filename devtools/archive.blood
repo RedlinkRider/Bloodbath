@@ -1,0 +1,30 @@
+namespace devtools
+
+priv const SPACE: std.text.Char = std.text.Char(' ')
+
+/// `bloodbath dev rff`: one line per entry, in the archive's order.
+priv fn list_archive(path: str) needs { std.sys.Fs, std.sys.Stdio } fails { Failure } {
+    let archive = open_archive(path)?
+    let out = "$path: version ${archive.version() >> 8}.${archive.version() & 0xff}, ${archive.entries().len()} entries\n"
+    out.push("type name           size    offset  id\n")
+    for entry in archive.entries() { out.push(entry_line(entry)) }
+    print(out)?
+}
+
+priv fn open_archive(path: str) -> resources.rff.Archive needs { std.sys.Fs } fails { Failure } {
+    let bytes = read_file(path)?
+    resources.rff.Archive.from_vec(move bytes) catch { error => fail .Archive { path: path.clone(), error } }
+}
+
+/// Names come from the file, so characters that could control the terminal are escaped.
+priv fn entry_line(entry: resources.rff.Entry) -> str {
+    let line = ""
+    std.text.push_pad_end(mut line, std.text.escape_term_hazards(entry.kind), 4, SPACE)
+    line.push(" ")
+    std.text.push_pad_end(mut line, std.text.escape_term_hazards(entry.name), 8, SPACE)
+    std.text.push_u64_pad_start(mut line, entry.size.to_u64(), 10, SPACE)
+    std.text.push_u64_pad_start(mut line, entry.offset.to_u64(), 10, SPACE)
+    if entry.id is .Some(id) { line.push("  $id") }
+    line.push("\n")
+    line
+}

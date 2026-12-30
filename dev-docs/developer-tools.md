@@ -1,9 +1,16 @@
 # Developer tools
 
-Tools for making Bloodbath, not for playing it: listings, reports, measurements and pictures of a view. None exist yet; candidates are in the [TODO](TODO.md).
+Tools for making Bloodbath, not for playing it: listings, reports, measurements and pictures of a view. They live in the `devtools` package and run as `bloodbath dev TOOL`. Candidates for more are in the [TODO](TODO.md).
+
+## Tools
+
+`bloodbath dev --help` lists them, and `bloodbath dev TOOL --help` explains one. A tool ends with status 0, with 1 after a failure, which names the file, and with 2 if it was called wrongly.
+
+* **`bloodbath dev rff FILE`** lists an RFF archive: its version, and the type, name, size, position and number, if any, of each entry. It reads only the directory, so it does not show whether the contents are undamaged.
 
 ## Rules
 
+* Tools stay apart from the game. They sit behind the word `dev`, never among the player's options, and the game reaches them in one place only. The game never depends on what a tool does.
 * Tools use the same public interfaces as any other caller. If one needs a workaround, improve the library.
 * Libraries never depend on tools or samples.
 * Tools run without a window wherever possible, so tests and agents can use them.

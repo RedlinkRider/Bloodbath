@@ -1,0 +1,49 @@
+/// The tools behind `bloodbath dev`, their options, and how they report failures.
+namespace devtools
+
+/// Tools for making Bloodbath, not for playing it.
+@derive(cli.Command)
+priv enum Tool {
+    @cli.Command(help: "List the contents of an RFF archive")
+    Rff {
+        @cli.Command(positional: true, value_name: "FILE", help: "The archive, such as BLOOD.RFF")
+        file: str,
+    },
+}
+
+/// Why a tool stopped.
+pub enum Failure {
+    File(std.sys.IoError),
+    Archive { path: str, error: resources.rff.Error },
+}
+
+/// Runs the tool that `args` name, without the word `dev`, and returns the program's exit status.
+pub fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    let tool = cli.parse_versioned<Tool>("bloodbath dev", "", args.to_vec()) catch { usage => return cli.report(usage) }
+    try {
+        match tool {
+            .Rff { file } => list_archive(file)?,
+        }
+        0
+    } catch {
+        failure => {
+            std.sys.Stdio.eprintln("bloodbath dev: ${std.text.escape_term_hazards(describe(failure))}")
+            1
+        },
+    }
+}
+
+priv fn describe(failure: Failure) -> str {
+    match failure {
+        .File(error) => "${error.path}: ${error.kind}",
+        .Archive { path, error } => "$path: ${error.message()}",
+    }
+}
+
+priv fn read_file(path: str) -> Vec<u8> needs { std.sys.Fs } fails { Failure } {
+    std.sys.Fs.read(path) catch { error => fail Failure.File(error) }
+}
+
+priv fn print(text: str) needs { std.sys.Stdio } fails { Failure } {
+    std.sys.Stdio.write_out(text) catch { error => fail Failure.File(error) }
+}

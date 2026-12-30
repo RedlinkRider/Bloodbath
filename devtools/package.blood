@@ -1,0 +1,6 @@
+/// Tools for making Bloodbath, reached through `bloodbath dev`. The game never needs them.
+Package {
+    name: "devtools"
+    caps: [.Fs, .Stdio]
+    deps: [Dep { name: "resources" }]
+}

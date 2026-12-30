@@ -1,0 +1,51 @@
+namespace devtools
+
+/// An archive of version 2.0 with one entry, `HELLO.TXT`, built here.
+priv fn small_archive() -> Vec<u8> {
+    let out = b"RFF\x1a\x00\x02\x00\x00".to_vec()
+    out.push_u32_le(37)
+    out.push_u32_le(1)
+    out.push_bytes([0u8; 16])
+    out.push_bytes(b"hello")
+    out.push_bytes([0u8; 16])
+    out.push_u32_le(32)
+    out.push_u32_le(5)
+    out.push_bytes([0u8; 8])
+    out.push_bytes(b"\x01TXTHELLO\x00\x00\x00")
+    out.push_u32_le(7)
+    out
+}
+
+test "rff lists an archive" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.Fs.write("A.RFF", small_archive())?
+        assert run(["rff", "A.RFF"]) == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == "A.RFF: version 2.0, 1 entries\ntype name           size    offset  id\nTXT  HELLO            5        32  7\n"
+        assert std.sys.Stdio.Capture.stderr_text()? == ""
+    }
+}
+
+test "rff names a missing file" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        assert run(["rff", "NONE.RFF"]) == 1
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("NONE.RFF")
+    }
+}
+
+test "rff names a damaged file and the damage" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        let bytes = small_archive()
+        bytes.truncate(60)
+        std.sys.Fs.write("CUT.RFF", bytes)?
+        assert run(["rff", "CUT.RFF"]) == 1
+        let said = std.sys.Stdio.Capture.stderr_text()?
+        assert said.contains("CUT.RFF: damaged or cut off")
+        assert std.sys.Stdio.Capture.stdout_text()? == ""
+    }
+}
+
+test "an unknown tool is a usage error" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        assert run(["nonsense"]) == 2
+    }
+}

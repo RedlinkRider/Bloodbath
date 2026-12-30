@@ -27,6 +27,18 @@ pub enum Error {
     EntryOutsideFile { name: str, kind: str, offset: u32, size: u32, file_size: u64 },
 }
 
+/// What is wrong, in words for a person. The caller adds which file it is.
+pub fn Error.message(e: Error) -> str {
+    match e {
+        .NotAnArchive => "not an RFF archive",
+        .UnsupportedVersion { version } => "unsupported RFF version ${version >> 8}.${version & 0xff}",
+        .DirectoryOutsideFile { offset, count, file_size } =>
+            "damaged or cut off: $count entries listed at byte $offset, but the file has $file_size bytes",
+        .EntryOutsideFile { name, kind, offset, size, file_size } =>
+            "damaged or cut off: $name.$kind has $size bytes at byte $offset, but the file has $file_size bytes",
+    }
+}
+
 /// One line of the directory.
 pub struct Entry {
     /// Up to eight characters, in the archive's own spelling.
