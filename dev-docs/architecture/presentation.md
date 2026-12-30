@@ -1,0 +1,70 @@
+# Presentation
+
+Status: design direction. No engine code exists yet. The rules on wide screens, screen changes and holes are in [Engineering standards](../engineering-standards.md#display).
+
+## Platform
+
+* The application owns the window and the event loop. Types of the window library stay there.
+* Input is translated into actions such as "use" or "fire". The engine receives commands, never keys.
+* Decided by the owner: **Blood only**. Use Blood's own packages first, then other packages written in Blood, then our own code. See [Dependencies](../dependencies.md#blood-only).
+* Draw the picture on the CPU, as the original did, and hand the finished frame to the window. No GPU library is needed for that.
+* Decided by the owner: for now Bloodbath runs on **Linux with Wayland only**. Keep system code behind one boundary so that others can be added.
+
+Restrictions that follow from Blood only, as far as we know:
+
+| Restriction | Consequence |
+|---|---|
+| No Blood package plays sound | We write the connection to the sound service |
+| `bwl`'s window has no mouse capture or fullscreen | We add both; the protocol definitions exist |
+| `bwl` passes file descriptors with a C file | Replace it with Blood. A trial showed that this works |
+| No C-free X11 package found | X11 desktops are unsupported |
+| No C-free window, mouse capture, gamepad and sound for Windows and macOS | Both are unsupported |
+
+SDL would remove most of these. The owner chose to go without it; reconsider if another system becomes a goal.
+
+Trials on 2026-12-31, Blood 0.0.28, KDE on Wayland, outside this repository:
+
+* `bwl` at `c3d0e6f` showed a 320x200 test picture enlarged to 960x600: 287 frames in 2 seconds. Keyboard and mouse were not tried.
+* Blood passed a file descriptor over a socket by calling `sendmsg` and `recvmsg` itself, without C code or `std.Unsafe`.
+
+Candidates. Only `bwl` has been run:
+
+| Need | Candidate | Known limits |
+|---|---|---|
+| Window, keyboard, mouse | [`bwl`](https://github.com/ribelo/bwl), MIT | Linux x86-64 with Wayland only; one 587-line C file; no release tag; mouse capture has protocol definitions, but its window does not use them yet |
+| Gamepad | [`blood-gamepad`](https://github.com/JustAGuy3103/blood-gamepad) 0.1.0, MIT | Linux only; by its README, not tested with every real controller |
+| Mixing and resampling | Blood's `audio` | Does not play to a device |
+| Playing sound | Our own code, talking to the system's sound service | To be written |
+
+Not suitable: Blood's `ui`, because it has no mouse capture and needs the non-Blood `wgpu-native` on Linux; SDL and raylib, because they are C.
+
+## World view
+
+* Drawing starts from the sector the camera is in and continues through portal walls. Rooms linked above and below, water surfaces and mirrors continue the view elsewhere.
+* Leaving out hidden parts must err on the side of drawing: a visible surface left out is a hole.
+* Follow the drawn heights and positions, not the stored ones. An opening door must not show its room a frame late.
+* Only fully opaque surfaces hide others. Masked walls, translucent surfaces and sky do not.
+* Keep tiles as palette indexes and shade through the game's lookup tables, so light and color match. Consider true color as an addition.
+* Record how sky, slopes, voxels, masked walls, shading, translucency and mirrors are drawn as each is built, with the alternatives considered.
+
+## Screens
+
+* The screen layer owns layout: text, menus, HUD. It receives plain values and returns pictures to draw and actions. It does not read engine state or change the game.
+* The engine reports events, such as "door is locked". It knows nothing of fonts or positions.
+* Build screens from the player's files. Measure pictures instead of assuming sizes. If something does not fit, leave it out rather than cover another item.
+* Text and titles come from the game's data, never from tables in screen code.
+* Our own drawings may fill gaps where the files have nothing suitable.
+
+## Sound
+
+* Decoding belongs to resources, mixing to the sound layer, and the choice of sound to the engine and application.
+* Sound never advances or pauses the game. A lost sound device gives a warning, and the game goes on.
+* A fixed number of voices plays at once. Which sound gives way to which follows the reference.
+* The device callback must not wait, allocate or read files.
+
+## Command line
+
+* Only the application reads arguments. It turns them into a launch request that the other layers understand.
+* Offer the names players know from the original and its ports where they fit, such as `-map` and `-ini`. Unknown options are errors.
+* Options for players and options for developers stay apart; see [Developer tools](../developer-tools.md).
+* When there is a configuration file, keep a complete example of it in `dev-docs/`, updated with every setting.

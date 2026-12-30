@@ -1,0 +1,60 @@
+# Compatibility status
+
+How to state what works, without turning a plan or a successful start into a claim.
+
+## Current status
+
+Nothing is implemented. Every release, map and feature is **Untested**.
+
+## Target
+
+Decided by the owner:
+
+* The **shareware release** comes first. "The original" means that release until it works. Its exact version and files are [still to be found out](../TODO.md#mandatory-for-next-release).
+* The full game, Blood **1.21**, comes next. NBlood follows 1.21, so check whether the shareware release differs before relying on it.
+* Platform: **Linux with Wayland**. X11, Windows and macOS are Unsupported for now. See [Presentation](../architecture/presentation.md#platform).
+* Cryptic Passage, community maps and features added by other ports come later.
+
+## Status words
+
+| Status | Meaning |
+|---|---|
+| **Implemented** | Works as defined, shown by a test or a recorded manual check |
+| **Partial** | Some cases work. Name both what does and what does not |
+| **Unsupported** | Left out on purpose. Say what the player sees instead |
+| **Untested** | No sufficient evidence. Do not infer it from nearby work |
+| **Blocked** | Cannot go on. Say what is missing |
+| **Regression** | Worked before, with evidence, and fails now |
+
+"Planned" and TODO items are direction, not status.
+
+## Scope
+
+Claim the narrowest thing the evidence covers: a release, a map, a feature, a platform. One map says nothing about another. Decoding a map correctly is not playing it correctly, and neither is drawing it correctly.
+
+## Evidence
+
+An entry other than Untested keeps enough for someone else to judge it:
+
+* the input and where it came from, without including game content;
+* Bloodbath's revision, and platform and backend where they matter;
+* what was done, what was expected and what happened;
+* the test, picture or record that supports it;
+* limits and known deviations.
+
+Update the status in the change that alters it. Do not remove a limitation because the usual case works.
+
+## Quirks
+
+An oddity of the original that some maps rely on may get a switch, with the original's behavior as the default. List each here: name, what it does, the routine it follows, and the matching switch in other ports, if any.
+
+None yet.
+
+## Before claiming something
+
+1. Which exact input, behavior and platform does it cover?
+2. Can someone else check the evidence lawfully?
+3. What nearby is untested or missing?
+4. Are fallbacks, messages and risks of lost data mentioned?
+
+If an answer is missing, use Untested, Partial or Blocked.

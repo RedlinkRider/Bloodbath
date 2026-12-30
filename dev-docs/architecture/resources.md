@@ -1,0 +1,53 @@
+# Resources
+
+Status: design direction. No engine code exists yet.
+
+## Decision
+
+Finding a resource is separate from reading its container and from decoding its content:
+
+1. **Containers** know RFF archives and ART files as bytes and directories.
+2. **Decoders** turn bytes into data: palettes, tiles, maps, animations, sounds.
+3. **The store** decides which file wins, gives out handles and reports errors.
+
+Readers do not know the store, and callers of the store do not see reader types. Mod support can then add sources without replacing this.
+
+## What the game brings
+
+| File | Holds |
+|---|---|
+| `BLOOD.RFF` | Maps, palettes, animations, voxels and more |
+| `GUI.RFF` | Menu and window parts |
+| `SOUNDS.RFF` | Sound definitions and samples |
+| `TILES*.ART` | Pictures, called tiles |
+| `SURFACE.DAT`, `VOXEL.DAT` | A surface material and a voxel number per tile |
+| `BLOOD.INI` | Episodes, levels, titles, music and messages |
+
+An RFF archive starts with the signature `RFF` and byte 0x1A, a version, the position of its directory and the number of entries. In version 3 archives the directory is scrambled with a simple key, and entries can carry a flag saying their content is too. An entry has a type of up to three letters, a name of up to eight, and an optional number. Reference: `Resource::Init` in NBlood.
+
+## Rules
+
+* Look up by type and name, or type and number. Fold case in one place, and keep the original spelling for messages.
+* A handle names both its source and its entry, never a bare index, so mounting another file cannot redirect it.
+* Later sources win over earlier ones. Loose files over archive entries, as in the original: confirm the exact order against the reference before building it.
+* Check all arithmetic on offsets, counts and sizes before use.
+* Do not allocate for a count before checking that the file can hold it.
+* Tolerating a defect is explicit and leaves a warning. Silently accepting damage is not compatibility. Record it in the [findings log](../compatibility/findings.md).
+* Missing files are reported together, by name, before the game starts.
+* Decode to plain, renderer-neutral data: tiles stay palette indexes. Conversion for the GPU is a later step.
+* Cache decoded data when reuse is shown to pay for it.
+* A decoded map stays unchanged. The engine builds its own state from it.
+
+## Loading
+
+1. Mount the base files and identify the [release](game-content.md).
+2. Mount add-ons in the order given.
+3. Decode the chosen map completely, or fail with its name.
+4. Build the level and the scene from the same decoded map.
+
+Loading reports its stages, so a screen can show them without the reader knowing about screens.
+
+## Open questions
+
+* Which add-on formats come first, and how do they override single tiles?
+* How are the shareware release's files named? See the [TODO](../TODO.md).
