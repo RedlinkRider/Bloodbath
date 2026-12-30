@@ -1,0 +1,129 @@
+/// The maps here are made up.
+namespace devtools
+
+@derive(Copy)
+priv struct Corner { x: i32, y: i32, next: u16, next_sector: u16 }
+
+@derive(Copy)
+priv struct Object { x: i32, y: i32, status: u16, angle: u16, kind: u16 }
+
+/// A map with one sector and no extra data.
+priv fn small_map(corners: [Corner], objects: [Object]) -> Vec<u8> {
+    let out = b"BLM\x1a\x03\x06".to_vec()
+    out.push_bytes([0u8; 31])
+    out.push_u16_le(1)
+    out.push_u16_le(corners.len().to_u16())
+    out.push_u16_le(objects.len().to_u16())
+    // One sky tile, then the sector.
+    out.push_bytes([0u8; 42])
+    for corner in corners {
+        out.push_u32_le(corner.x.to_u32())
+        out.push_u32_le(corner.y.to_u32())
+        for number in [corner.next, 0xffff, corner.next_sector] { out.push_u16_le(number) }
+        out.push_bytes([0u8; 18])
+    }
+    for object in objects {
+        out.push_u32_le(object.x.to_u32())
+        out.push_u32_le(object.y.to_u32())
+        out.push_bytes([0u8; 16])
+        for number in [0u16, object.status, object.angle] { out.push_u16_le(number) }
+        out.push_bytes([0u8; 8])
+        out.push_u16_le(object.kind)
+        out.push_bytes([0u8; 4])
+    }
+    out.push_u32_le(std.hash.crc32(out))
+    out
+}
+
+/// An unscrambled archive holding only `E1M1.MAP`.
+priv fn map_archive(map: [u8]) -> Vec<u8> {
+    let out = b"RFF\x1a\x00\x02\x00\x00".to_vec()
+    out.push_u32_le(32 + map.len().to_u32())
+    out.push_u32_le(1)
+    out.push_bytes([0u8; 16])
+    out.push_bytes(map)
+    out.push_bytes([0u8; 16])
+    out.push_u32_le(32)
+    out.push_u32_le(map.len().to_u32())
+    out.push_bytes([0u8; 8])
+    out.push_bytes(b"\x00MAPE1M1\x00\x00\x00\x00")
+    out.push_u32_le(0)
+    out
+}
+
+/// Runs the tool on a map and returns the picture.
+priv fn drawn(map: [u8]) -> image.Image needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, image.Error } {
+    std.sys.Fs.make_dir_all("game")?
+    std.sys.Fs.write("game/BLOOD.RFF", map_archive(map))?
+    assert run(["map", "game", "e1m1", "out.png"]) == 0
+    image.decode(std.sys.Fs.read("out.png")?, image.Caps.default())?
+}
+
+priv fn is_ink(picture: image.Image, x: u64, y: u64, ink: Ink) -> bool {
+    let at = (y * picture.w.to_u64() + x) * (picture.pixels.len() / (picture.w.to_u64() * picture.h.to_u64()))
+    picture.pixels.view_of()[at..at + 3] == [ink.red, ink.green, ink.blue]
+}
+
+/// 2,016 units wide and 1,000 high, so that one unit is one pixel. The right side is a portal.
+priv fn room() -> [Corner; 4] {
+    [
+        Corner { x: -1000, y: 500, next: 1, next_sector: 0xffff },
+        Corner { x: 1016, y: 500, next: 2, next_sector: 0 },
+        Corner { x: 1016, y: 1500, next: 3, next_sector: 0xffff },
+        Corner { x: -1000, y: 1500, next: 0, next_sector: 0xffff },
+    ]
+}
+
+test "map draws walls and objects in their places" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        let picture = drawn(small_map(room(), [
+            // A start looking down, a dude looking right, an item, and two outside the picture.
+            Object { x: 0, y: 600, status: 10, angle: 512, kind: 1 },
+            Object { x: 100, y: 600, status: 6, angle: 0, kind: 202 },
+            Object { x: 200, y: 600, status: 3, angle: 0, kind: 60 },
+            Object { x: std.i32.MAX, y: std.i32.MIN, status: 3, angle: 0, kind: 60 },
+            Object { x: std.i32.MIN, y: 600, status: 3, angle: 0, kind: 60 },
+        ]))?
+        assert picture.w == 2016 + 1 + 32 && picture.h == 1000 + 1 + 32
+        assert is_ink(picture, 16, 16, SOLID)
+        assert is_ink(picture, 1000, 1016, SOLID)
+        assert is_ink(picture, 2032, 500, PORTAL)
+        assert is_ink(picture, 1000, 500, Ink { red: 12, green: 12, blue: 16 })
+        assert is_ink(picture, 1016, 116 + 12, START)
+        assert is_ink(picture, 1116 + 12, 116, DUDE)
+        assert is_ink(picture, 1216, 116, ITEM)
+    }
+}
+
+test "map leaves out a wall that leads nowhere" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        let corners = room()
+        corners[0].next = 9
+        let picture = drawn(small_map(corners, []))?
+        assert !is_ink(picture, 1000, 16, SOLID)
+        assert is_ink(picture, 1000, 1016, SOLID)
+    }
+}
+
+test "map draws the largest and the smallest map" {
+    let far = Corner { x: std.i32.MIN, y: std.i32.MIN, next: 1, next_sector: 0xffff }
+    let near = Corner { x: std.i32.MAX, y: std.i32.MAX, next: 0, next_sector: 0xffff }
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        let largest = drawn(small_map([far, near], []))?
+        assert largest.w == 2049 && largest.h == 2049
+        let smallest = drawn(small_map([Corner { x: 5, y: 5, next: 0, next_sector: 0xffff }], []))?
+        assert smallest.w == 33 && smallest.h == 33
+    }
+}
+
+test "map says what is wrong" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.Fs.make_dir_all("game")?
+        std.sys.Fs.write("game/BLOOD.RFF", map_archive(small_map([], [])))?
+        assert complaint(["map", "game", "E9M9", "out.png"]).contains("it holds no E9M9.MAP")
+        assert complaint(["map", "game", "E1M1", "out.png"]).contains("no walls")
+        std.sys.Fs.write("game/BLOOD.RFF", map_archive(b"nonsense"))?
+        assert complaint(["map", "game", "E1M1", "out.png"]).contains("E1M1.MAP in game: not a Blood map")
+        assert std.sys.Fs.exists("out.png")? == false
+    }
+}

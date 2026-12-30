@@ -9,6 +9,15 @@ priv enum Tool {
         @cli.Command(positional: true, value_name: "FILE", help: "The archive, such as BLOOD.RFF")
         file: str,
     },
+    @cli.Command(help: "Draw a map from above as a PNG picture")
+    Map {
+        @cli.Command(positional: true, value_name: "GAME_DIR", help: "The folder with the game's files")
+        game: str,
+        @cli.Command(positional: true, value_name: "MAP", help: "The map's name, such as E1M1")
+        name: str,
+        @cli.Command(positional: true, value_name: "OUT", help: "The picture to write, ending in .png. An existing one is replaced")
+        out: str,
+    },
     @cli.Command(help: "Save a tile as a PNG picture")
     Tile {
         @cli.Command(positional: true, value_name: "GAME_DIR", help: "The folder with the game's files")
@@ -33,6 +42,7 @@ pub fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
     try {
         match tool {
             .Rff { file } => list_archive(file)?,
+            .Map { game, name, out } => save_map(game, name, out)?,
             .Tile { game, number, out } => save_tile(game, number, out)?,
         }
         0

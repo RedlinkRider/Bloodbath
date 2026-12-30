@@ -1,0 +1,128 @@
+namespace devtools
+
+/// Longest side of the picture without its margin, in pixels.
+priv const MAP_PIXELS: i64 = 2016
+priv const MAP_MARGIN: i64 = 16
+
+priv const STATUS_ITEM: i16 = 3
+priv const STATUS_DUDE: i16 = 6
+/// The sprite type of a marker where a player starts (`kMarkerSPStart`).
+priv const START_MARKER: i16 = 1
+
+@derive(Copy)
+priv struct Ink { red: u8, green: u8, blue: u8 }
+
+priv const SOLID: Ink = Ink { red: 235, green: 235, blue: 235 }
+priv const PORTAL: Ink = Ink { red: 130, green: 35, blue: 35 }
+priv const START: Ink = Ink { red: 60, green: 230, blue: 90 }
+priv const DUDE: Ink = Ink { red: 255, green: 150, blue: 30 }
+priv const ITEM: Ink = Ink { red: 90, green: 160, blue: 255 }
+
+/// `bloodbath dev map`: draws the walls of a map from above, with starts, dudes and items.
+priv fn save_map(game: str, name: str, out: str) needs { std.sys.Fs, std.sys.Stdio } fails { Failure } {
+    let bytes = read_game_entry(game, name, "MAP")?
+    let map = resources.map.Map.from_bytes(bytes) catch {
+        error => fail .Unusable { path: "$name.MAP in $game", reason: error.message() },
+    }
+    let .Some(frame) = frame_of(map) else {
+        fail .Unusable { path: "$name.MAP in $game", reason: "it has no walls to draw" }
+    }
+    save_picture(out, draw_map(map, frame))?
+    print("$out: $name, ${map.sectors.len()} sectors, ${map.walls.len()} walls, ${map.sprites.len()} sprites\n")?
+}
+
+/// Which part of the map a picture shows, in map units.
+@derive(Copy)
+priv struct Frame { left: i64, top: i64, right: i64, bottom: i64 }
+
+/// The frame that holds every wall, or `.None` without walls.
+priv fn frame_of(map: resources.map.Map) -> Option<Frame> {
+    if map.walls.len() == 0 { return .None }
+    let left = map.walls[0].x.to_i64()
+    let top = map.walls[0].y.to_i64()
+    let right = left
+    let bottom = top
+    for wall in map.walls {
+        left = std.num.min(left, wall.x.to_i64())
+        right = std.num.max(right, wall.x.to_i64())
+        top = std.num.min(top, wall.y.to_i64())
+        bottom = std.num.max(bottom, wall.y.to_i64())
+    }
+    .Some(Frame { left, top, right, bottom })
+}
+
+/// How many map units `MAP_PIXELS` pixels cover. Never 0.
+priv fn Frame.span(f: Frame) -> i64 { std.num.max(std.num.max(f.right - f.left, f.bottom - f.top), 1) }
+
+/// The pixel for a place in the map. Both count y downwards, so the picture is not mirrored.
+priv fn Frame.pixel(f: Frame, x: i64, y: i64) -> (i64, i64) {
+    ((x - f.left) * MAP_PIXELS / f.span() + MAP_MARGIN, (y - f.top) * MAP_PIXELS / f.span() + MAP_MARGIN)
+}
+
+priv fn draw_map(map: resources.map.Map, frame: Frame) -> image.Image {
+    let canvas = blank(frame)
+    // Solid walls last, so that they stay visible where both kinds meet.
+    for solid in [false, true] {
+        for wall in map.walls {
+            if (wall.next_sector is .None) != solid { continue }
+            // A wall that leads nowhere is left out; the rest of the map is still worth seeing.
+            let .Some(end) = map.wall_end(wall) else { continue }
+            let from = frame.pixel(wall.x.to_i64(), wall.y.to_i64())
+            let to = frame.pixel(end.x.to_i64(), end.y.to_i64())
+            draw_line(mut canvas, from, to, if solid { SOLID } else { PORTAL })
+        }
+    }
+    for sprite in map.sprites {
+        let place = frame.pixel(sprite.x.to_i64(), sprite.y.to_i64())
+        if sprite.kind == START_MARKER {
+            draw_dot(mut canvas, place, 4, START)
+            draw_line(mut canvas, place, ahead(place, sprite.angle), START)
+        } else if sprite.status == STATUS_DUDE {
+            draw_dot(mut canvas, place, 3, DUDE)
+            draw_line(mut canvas, place, ahead(place, sprite.angle), DUDE)
+        } else if sprite.status == STATUS_ITEM {
+            draw_dot(mut canvas, place, 2, ITEM)
+        }
+    }
+    canvas
+}
+
+/// A place 12 pixels ahead. Angle 0 looks right, and 2,048 steps turn once around, clockwise.
+priv fn ahead(from: (i64, i64), angle: i16) -> (i64, i64) {
+    let turn = angle.to_f64() * std.f64.PI / 1024.0
+    (from.0 + (turn.cos() * 12.0).round().to_i64(), from.1 + (turn.sin() * 12.0).round().to_i64())
+}
+
+priv fn blank(frame: Frame) -> image.Image {
+    let corner = frame.pixel(frame.right, frame.bottom)
+    let width = (corner.0 + 1 + MAP_MARGIN).to_u64()
+    let height = (corner.1 + 1 + MAP_MARGIN).to_u64()
+    let count = width * height
+    let pixels = Vec.with_capacity<u8>(count * 4)
+    for _ in 0..count { pixels.push_bytes([12u8, 12, 16, 255]) }
+    image.Image { w: width.to_u32(), h: height.to_u32(), pixels }
+}
+
+/// Colors one pixel. Places outside the picture are ignored, as sprites may lie outside all walls.
+priv fn put(mut canvas: image.Image, x: i64, y: i64, ink: Ink) {
+    if x < 0 || y < 0 || x >= canvas.w.to_i64() || y >= canvas.h.to_i64() { return }
+    let at = ((y * canvas.w.to_i64() + x) * 4).to_u64()
+    canvas.pixels[at] = ink.red
+    canvas.pixels[at + 1] = ink.green
+    canvas.pixels[at + 2] = ink.blue
+}
+
+/// A square that reaches `reach` pixels from its middle.
+priv fn draw_dot(mut canvas: image.Image, middle: (i64, i64), reach: i64, ink: Ink) {
+    for y in middle.1 - reach..=middle.1 + reach {
+        for x in middle.0 - reach..=middle.0 + reach { put(mut canvas, x, y, ink) }
+    }
+}
+
+/// A line one pixel thick, both ends included.
+priv fn draw_line(mut canvas: image.Image, from: (i64, i64), to: (i64, i64), ink: Ink) {
+    let across = to.0 - from.0
+    let down = to.1 - from.1
+    let steps = std.num.max(std.num.max(across.abs(), down.abs()), 1)
+    for i in 0..=steps { put(mut canvas, from.0 + across * i / steps, from.1 + down * i / steps, ink) }
+}
