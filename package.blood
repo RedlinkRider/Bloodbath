@@ -1,0 +1,5 @@
+Package {
+    name: "bloodbath"
+    version: "0.1.0"
+    entry: "bloodbath.main"
+}
