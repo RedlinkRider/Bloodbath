@@ -2,7 +2,13 @@
 
 ## Incorporated components
 
-None. Bloodbath includes no third-party code, data or assets.
+Fetched when building, not stored in this repository. `package.lock` holds the exact commit.
+
+| Component | Version | License | Used for |
+|---|---|---|---|
+| `image`, from [Blood](https://github.com/anomalyco/blood) | 0.1.0, at `v0.0.28` | MIT, copyright (c) 2026 Anomaly | Writing PNG pictures in `bloodbath dev tile` |
+
+Bloodbath includes no third-party data or assets.
 
 ## Technical references
 

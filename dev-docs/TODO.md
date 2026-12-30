@@ -8,7 +8,6 @@ Keep near-term items concrete. Keep distant items coarse until their prerequisit
 
 Work through these in order. Expand a step only when it becomes active.
 
-- [ ] Show one tile as an image. The readers for tiles and palettes exist in the `resources` package.
 - [ ] Load a map and draw it from above in 2D.
 - [ ] Draw the map in 3D and walk around in it. Build maps have no BSP tree: drawing starts in the player's sector and continues through portal walls into its neighbours. Floors can slope.
 - [ ] Add channels, the numbered messages map objects send each other, and use them for doors, switches and lifts.

@@ -13,7 +13,7 @@ priv fn list_archive(path: str) needs { std.sys.Fs, std.sys.Stdio } fails { Fail
 
 priv fn open_archive(path: str) -> resources.rff.Archive needs { std.sys.Fs } fails { Failure } {
     let bytes = read_file(path)?
-    resources.rff.Archive.from_vec(move bytes) catch { error => fail .Archive { path: path.clone(), error } }
+    resources.rff.Archive.from_vec(move bytes) catch { error => fail .Unusable { path: path.clone(), reason: error.message() } }
 }
 
 /// Names come from the file, so characters that could control the terminal are escaped.

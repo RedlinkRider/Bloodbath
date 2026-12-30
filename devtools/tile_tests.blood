@@ -1,0 +1,78 @@
+namespace devtools
+
+/// Tile 5 is 2 wide and 3 high. By column: 0, 1, 2 and then 3, 4, see-through.
+priv fn small_tiles() -> Vec<u8> {
+    let out = Vec.new<u8>()
+    for number in [1u32, 0, 5, 5] { out.push_u32_le(number) }
+    out.push_u16_le(2)
+    out.push_u16_le(3)
+    out.push_u32_le(0)
+    out.push_bytes([0u8, 1, 2, 3, 4, 255])
+    out
+}
+
+/// An unscrambled archive holding only `BLOOD.PAL`, where color `i` is `(i, i / 2, 255 - i)`.
+priv fn small_palette_archive() -> Vec<u8> {
+    let out = b"RFF\x1a\x00\x02\x00\x00".to_vec()
+    out.push_u32_le(32 + 768)
+    out.push_u32_le(1)
+    out.push_bytes([0u8; 16])
+    for i in 0u32..256 {
+        out.push(i.to_u8())
+        out.push((i / 2).to_u8())
+        out.push((255 - i).to_u8())
+    }
+    out.push_bytes([0u8; 16])
+    out.push_u32_le(32)
+    out.push_u32_le(768)
+    out.push_bytes([0u8; 8])
+    out.push_bytes(b"\x00PALBLOOD\x00\x00\x00")
+    out.push_u32_le(0)
+    out
+}
+
+test "tile saves the right pixels in the right places" {
+    for tiles in ["SHARE000.ART", "tiles003.art"] {
+        provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+            std.sys.Fs.make_dir_all("game")?
+            std.sys.Fs.write("game/$tiles", small_tiles())?
+            std.sys.Fs.write("game/blood.rff", small_palette_archive())?
+            assert run(["tile", "game", "5", "out.png"]) == 0
+            let picture = image.decode(std.sys.Fs.read("out.png")?, image.Caps.default())?
+            assert picture.w == 2 && picture.h == 3
+            // By row: 0 and 3, 1 and 4, 2 and see-through.
+            assert picture.pixels.view_of()[0..8] == [0u8, 0, 255, 255, 3, 1, 252, 255]
+            assert picture.pixels.view_of()[8..16] == [1u8, 0, 254, 255, 4, 2, 251, 255]
+            assert picture.pixels.view_of()[16..20] == [2u8, 1, 253, 255]
+            assert picture.pixels[23] == 0
+        }
+    }
+}
+
+/// What the tool says when it fails with status 1.
+priv fn complaint(args: [str]) -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.Stdio.CaptureControl } {
+    std.sys.Stdio.Capture.clear_stderr()
+    let status = run(args)
+    if status == 1 { std.sys.Stdio.Capture.stderr_text() ?? "" } else { "status $status" }
+}
+
+test "tile says what is missing" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.Fs.make_dir_all("game")?
+        assert complaint(["tile", "game", "5", "out.png"]).contains("no SHARE000.ART or TILES000.ART")
+        std.sys.Fs.write("game/SHARE000.ART", small_tiles())?
+        assert complaint(["tile", "game", "6", "out.png"]).contains("no picture for tile 6")
+        assert complaint(["tile", "game", "5", "out.png"]).contains("no BLOOD.RFF")
+        assert std.sys.Fs.exists("out.png")? == false
+    }
+}
+
+test "tile never replaces a game file" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        std.sys.Fs.make_dir_all("game")?
+        std.sys.Fs.write("game/SHARE000.ART", small_tiles())?
+        std.sys.Fs.write("game/BLOOD.RFF", small_palette_archive())?
+        assert complaint(["tile", "game", "5", "game/BLOOD.RFF"]).contains("must end in .png")
+        assert std.sys.Fs.read("game/BLOOD.RFF")? == small_palette_archive()
+    }
+}

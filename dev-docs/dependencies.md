@@ -23,6 +23,10 @@ Before adding one, check and record:
 
 Pin Git dependencies to a tag or full commit. Commit `package.lock`. Record what we include in [THIRD_PARTY.md](../THIRD_PARTY.md). Do not add one that breaks a supported platform without the owner's decision.
 
+## In use
+
+* **`image`** (Blood's own, 0.1.0), in `devtools` only: writes PNG, which `std` cannot. MIT, which fits GPL-3.0-or-later. Written in Blood, without dependencies, C code or access to the computer (`caps: []`). Its version follows the compiler's, so it changes with it.
+
 ## Upgrading one, or the compiler
 
 1. **Say why.** A fix, a needed feature, or maintenance. Reproduce the problem or measure on the old version first.

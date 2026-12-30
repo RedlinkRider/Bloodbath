@@ -7,6 +7,7 @@ Tools for making Bloodbath, not for playing it: listings, reports, measurements 
 `bloodbath dev --help` lists them, and `bloodbath dev TOOL --help` explains one. A tool ends with status 0, with 1 after a failure, which names the file, and with 2 if it was called wrongly.
 
 * **`bloodbath dev rff FILE`** lists an RFF archive: its version, and the type, name, size, position and number, if any, of each entry. It reads only the directory, so it does not show whether the contents are undamaged.
+* **`bloodbath dev tile GAME_DIR TILE OUT.png`** saves a tile as a picture, in the colors of the game's main palette. It finds the tile and archive files in `GAME_DIR` whatever the case of their names, and replaces an existing `OUT.png`. See-through pixels stay see-through, also in full-screen pictures, where the game shows them black. It does not show shading, recoloring or animation. The pictures are game content: never commit them.
 
 ## Rules
 

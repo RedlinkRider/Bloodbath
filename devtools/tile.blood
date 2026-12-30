@@ -1,0 +1,79 @@
+namespace devtools
+
+/// The full game splits its tiles over this many files.
+priv const TILE_FILES: u64 = 18
+
+/// `bloodbath dev tile`: draws a tile with the game's main palette. See-through pixels stay
+/// see-through.
+priv fn save_tile(game: str, number: u32, out: str) needs { std.sys.Fs, std.sys.Stdio } fails { Failure } {
+    // Also keeps swapped arguments from replacing a game file.
+    if !std.text.ascii_lower_str(out).ends_with(".png") {
+        fail .Unusable { path: out.clone(), reason: "the picture's name must end in .png" }
+    }
+    let tile = find_tile(game, number)?
+    let palette = main_palette(game)?
+    let png = image.png_encode(paint(tile, palette)) catch {
+        _ => fail .Unusable { path: out.clone(), reason: "tile $number cannot be saved as PNG" },
+    }
+    std.sys.Fs.write(out, png) catch { error => fail Failure.File(error) }
+    print("$out: tile $number, ${tile.width}x${tile.height}\n")?
+}
+
+priv fn find_tile(game: str, number: u32) -> resources.art.Tile needs { std.sys.Fs } fails { Failure } {
+    let any = false
+    for name in tile_file_names() {
+        let .Some(path) = find_file(game, name)? else { continue }
+        any = true
+        let bytes = read_file(path)?
+        let file = resources.art.TileFile.from_vec(move bytes) catch {
+            error => fail .Unusable { path, reason: error.message() },
+        }
+        let tile = file.read(number) catch { error => fail .Unusable { path, reason: error.message() } }
+        if move tile is .Some(tile) { return tile }
+    }
+    let reason = if any { "no picture for tile $number" } else { "no SHARE000.ART or TILES000.ART here" }
+    fail .Unusable { path: game.clone(), reason }
+}
+
+/// The shareware release has one tile file, the full game `TILES000.ART` to `TILES017.ART`.
+priv fn tile_file_names() -> Vec<str> {
+    let names: Vec<str> = ["SHARE000.ART"]
+    for i in 0..TILE_FILES {
+        let name = "TILES"
+        std.text.push_u64_pad_start(mut name, i, 3, ZERO)
+        name.push(".ART")
+        names.push(name)
+    }
+    names
+}
+
+priv const ZERO: std.text.Char = std.text.Char('0')
+
+priv fn main_palette(game: str) -> resources.palette.Palette needs { std.sys.Fs } fails { Failure } {
+    let .Some(path) = find_file(game, "BLOOD.RFF")? else {
+        fail .Unusable { path: game.clone(), reason: "no BLOOD.RFF here" }
+    }
+    let archive = open_archive(path)?
+    let .Some(index) = archive.find("BLOOD", "PAL") else {
+        fail .Unusable { path, reason: "it holds no BLOOD.PAL" }
+    }
+    let bytes = archive.read(index) catch { error => fail .Unusable { path, reason: error.message() } }
+    resources.palette.Palette.from_bytes(bytes) catch { error => fail .Unusable { path, reason: error.message() } }
+}
+
+/// Turns palette indexes, stored by column, into red, green, blue and opacity by row.
+priv fn paint(tile: resources.art.Tile, palette: resources.palette.Palette) -> image.Image {
+    let pixels = Vec.with_capacity<u8>(tile.pixels.len() * 4)
+    for y in 0..tile.height {
+        for x in 0..tile.width {
+            let index = tile.color_at(x, y)
+            let color = palette.color(index)
+            let opacity: u8 = if index == resources.palette.SEE_THROUGH { 0 } else { 255 }
+            pixels.push(color.red)
+            pixels.push(color.green)
+            pixels.push(color.blue)
+            pixels.push(opacity)
+        }
+    }
+    image.Image { w: tile.width.to_u32(), h: tile.height.to_u32(), pixels }
+}
