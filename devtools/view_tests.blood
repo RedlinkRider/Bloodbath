@@ -2,8 +2,9 @@
 namespace devtools
 
 /// An unscrambled archive with the room of the map tests, 100 units high in each direction from
-/// height 0 on, shade tables, and a palette where color `i` is `(i, i / 2, 255 - i)`.
-priv fn room_archive(objects: [Object], player: Option<u16>) -> Vec<u8> {
+/// height 0 on, shade tables, and a palette where color `i` is `(i, i / 2, 255 - i)`. With `data1`
+/// the last object gets extra data with that number. It shows tile 5 and is absent at skill 5.
+priv fn room_archive(objects: [Object], data1: Option<u16>) -> Vec<u8> {
     let corners = room()
     corners[1].next_sector = 0xffff
     let map = small_map(corners, objects)
@@ -14,9 +15,15 @@ priv fn room_archive(objects: [Object], player: Option<u16>) -> Vec<u8> {
     map.put_u32_le(45 + 8, 1600)
     // Tile 9 on every wall, which gives flat color 10.
     for i in 0u64..4 { map.put_u16_le(45 + 40 + i * 32 + 16, 9) }
-    if player is .Some(number) {
+    if data1 is .Some(number) {
+        let sprite = map.len() - 44
+        map.put_u16_le(sprite + 12, resources.map.Sprite.CENTERED)
+        map.put_u16_le(sprite + 14, 5)
+        map[sprite + 20] = 255
+        map[sprite + 21] = 255
         map.put_u16_le(map.len() - 2, 1)
-        map.push_bytes([0u8; 16])
+        map.push_bytes([0u8; 14])
+        map.push_u16_le(0x0800)
         map.push_u16_le(number)
         map.push_bytes([0u8; 38])
     }
@@ -92,6 +99,21 @@ test "view looks from the asked player's start" {
         assert run(["view", "game", "E1M1", "out.png", "--start", "3", "--size", "40x30"]) == 0
         assert std.sys.Stdio.Capture.stdout_text()?.contains("from 916.0,1000.0,-14512.0 in sector 0, angle 0.0")
         assert complaint(["view", "game", "E1M1", "out.png"]).contains("E1M1 has no start for player 1")
+    }
+}
+
+test "view shows the objects of the asked difficulty" {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        write_game(room_archive([Object { x: -300, y: 1000, status: 0, angle: 0, kind: 0 }], .Some(0)))?
+        for skill in 1u8..=5 {
+            assert run(["view", "game", "E1M1", "out.png", "--at", "-500,1000,0", "--size", "40x30", "--skill", "$skill"]) == 0
+            let picture = image.decode(std.sys.Fs.read("out.png")?, image.Caps.default())?
+            // The middle pixel of tile 5 has color 4.
+            assert is_ink(picture, 20, 14, Ink { red: 4, green: 2, blue: 251 }) == (skill != 5)
+        }
+        for skill in ["0", "6"] {
+            assert complaint(["view", "game", "E1M1", "out.png", "--at", "0,1000,0", "--skill", skill.clone()]).contains("from 1 to 5")
+        }
     }
 }
 

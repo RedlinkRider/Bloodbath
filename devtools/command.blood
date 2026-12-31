@@ -43,6 +43,8 @@ priv enum Tool {
         angle: Option<i32>,
         @cli.Command(value_name: "WIDTHxHEIGHT", help: "The picture's size, up to 4096x4096 [default: 1280x720]")
         size: Option<str>,
+        @cli.Command(value_name: "SKILL", help: "Show what is there at this difficulty, from 1, the easiest, to 5 [default: 3]")
+        skill: Option<u32>,
     },
 }
 
@@ -61,8 +63,8 @@ pub fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
             .Rff { file } => list_archive(file)?,
             .Map { game, name, out } => save_map(game, name, out)?,
             .Tile { game, number, out } => save_tile(game, number, out)?,
-            .View { game, name, out, start, at, angle, size } => {
-                save_view(game, name, out, ViewOptions { start, at, angle, size })?
+            .View { game, name, out, start, at, angle, size, skill } => {
+                save_view(game, name, out, ViewOptions { start, at, angle, size, skill })?
             },
         }
         0

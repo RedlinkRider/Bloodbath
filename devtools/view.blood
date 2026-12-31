@@ -12,7 +12,7 @@ priv const HORIZON: f64 = 0.45
 priv const VIEW_PIXELS: u32 = 4096
 
 /// The options of `bloodbath dev view` as typed.
-priv struct ViewOptions { start: Option<u32>, at: Option<str>, angle: Option<i32>, size: Option<str> }
+priv struct ViewOptions { start: Option<u32>, at: Option<str>, angle: Option<i32>, size: Option<str>, skill: Option<u32> }
 
 /// `bloodbath dev view`: draws a map from a player's start or from a given place.
 priv fn save_view(game: str, name: str, out: str, options: ViewOptions) needs { std.sys.Fs, std.sys.Stdio } fails { Failure } {
@@ -22,8 +22,15 @@ priv fn save_view(game: str, name: str, out: str, options: ViewOptions) needs { 
             fail .Unusable { path: "--size", reason: "each side must be 1 to $VIEW_PIXELS" }
         }
     }
+    let skill = options.skill ?? 3
+    if skill < 1 || skill > 5 { fail .Unusable { path: "--skill", reason: "it goes from 1 to 5" } }
     let map = read_map(game, name)?
     let eye = find_eye(map, name, options)?
+    let present: Vec<resources.map.Sprite> = []
+    for sprite in map.sprites {
+        if sprite.is_present((skill - 1).to_u8()) { present.push(sprite) }
+    }
+    map.sprites = present
     let paint = read_paint(game, map)?
     let picture = render.draw(map, paint, eye, size[0].to_u32(), size[1].to_u32())
     save_picture(out, in_color(picture, main_palette(game)?))?
