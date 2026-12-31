@@ -49,6 +49,10 @@ Decided on 2026-12-31. For each column of the picture a ray leaves the eye. In e
 * Alternatives: sorting whole walls from near to far, as the Build engine does, which draws long walls with less work but has cases that cannot be ordered; and drawing triangles with a depth buffer, which suits a graphics card. Compare speed before changing.
 * The view spans 90 degrees sideways in a 4:3 picture, and more in a wider one. Heights look 0.96 times as large as widths, as in the original at 320x200: 128 rows for each 160 columns, on a screen whose pixels were 1.2 times as high as wide. NBlood rounds this to 1. The horizon lies at 90 of 200 rows, a little above the middle, as in the original (`defaultHoriz`).
 
+### Sprites
+
+Sprites that face the viewer are drawn after the rooms, from far to near, together with the covers of masked walls. In each column a sprite shows in the rows that the last wall in front of it leaves open. Whether a wall is in front is decided for the sprite's place, not for each pixel, as in the original. A distance per pixel would be simpler, but would cut sprites in half where they stand close to a slanted wall, and make pictures that lie on a floor flicker with it. References: `renderDrawMasks`, `classicDrawSprite` and `viewProcessSprites` in NBlood.
+
 ### Masked walls
 
 While the rooms are drawn, each column notes the walls its ray reached and which rows stay open past each. Afterwards the covers of masked walls are drawn from far to near, each within the rows left open there. Pixels of color 255 are left out. Reference: `renderDrawMaskedWall` in NBlood.

@@ -1,19 +1,6 @@
 /// Draws walls one can see through, such as fences. Placement as in `renderDrawMaskedWall` of NBlood.
 namespace render
 
-/// Draws what lies in front of the rooms, column by column and from far to near.
-priv fn draw_things(mut picture: Picture, trail: Trail, map: resources.map.Map, paint: Paint, lens: Lens) {
-    for column in 0..picture.width {
-        let first = trail.starts[column.to_u64()]
-        let i = trail.starts[column.to_u64() + 1]
-        while i > first {
-            i -= 1
-            let step = trail.steps[i]
-            if is_masked(map.walls[step.wall.to_u64()]) { draw_mask(mut picture, map, paint, lens, column, step) }
-        }
-    }
-}
-
 priv fn is_masked(wall: resources.map.Wall) -> bool {
     wall.has(resources.map.Wall.MASKED) && !wall.has(resources.map.Wall.ONE_WAY)
 }

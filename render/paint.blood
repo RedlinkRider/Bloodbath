@@ -62,8 +62,8 @@ priv fn step_at(map: resources.map.Map, sector: resources.map.Sector, shade: i8,
     std.num.clamp(shade.to_f64() + steps.floor(), 0.0, (resources.shade.STEPS - 1).to_f64()).to_u8()
 }
 
-/// The numbers of the tiles on a map's walls, floors and ceilings and in its sky, each once, in
-/// rising order.
+/// The numbers of the tiles on a map's walls, floors, ceilings and sprites and in its sky, each once,
+/// in rising order.
 pub fn tiles_of(map: resources.map.Map) -> Vec<u16> {
     let numbers: Vec<u16> = []
     for sector in map.sectors {
@@ -72,6 +72,9 @@ pub fn tiles_of(map: resources.map.Map) -> Vec<u16> {
             if !surface.has(resources.map.Surface.SKY) { continue }
             for more in map.sky.order { numbers.push(sky_tile(surface.picture, more)) }
         }
+    }
+    for sprite in map.sprites {
+        if sprite.is_seen() { numbers.push(sprite.picture) }
     }
     for wall in map.walls {
         numbers.push(wall.picture)

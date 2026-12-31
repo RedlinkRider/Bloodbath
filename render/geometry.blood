@@ -16,6 +16,16 @@ priv fn Ray.depth(r: Ray, x: i32, y: i32) -> f64 {
     along / (r.step_x * r.step_x + r.step_y * r.step_y)
 }
 
+/// How far ahead of the eye a place in the plan lies.
+priv fn depth_of(lens: Lens, x: i32, y: i32) -> f64 {
+    lens.forward_x * (x.to_f64() - lens.eye.x) + lens.forward_y * (y.to_f64() - lens.eye.y)
+}
+
+/// How far to the right of the middle of the view a place in the plan lies.
+priv fn side_of(lens: Lens, x: i32, y: i32) -> f64 {
+    lens.forward_x * (y.to_f64() - lens.eye.y) - lens.forward_y * (x.to_f64() - lens.eye.x)
+}
+
 /// The nearest place not before `from` where the ray leaves a sector, or `.None` if it never does.
 ///
 /// A sector lies to the right of its walls, so the ray leaves where a wall runs from its left to its

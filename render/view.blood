@@ -116,6 +116,38 @@ priv fn draw_rooms(mut picture: Picture, map: resources.map.Map, paint: Paint, l
     trail
 }
 
+/// Draws what lies in front of the rooms, column by column and from far to near.
+priv fn draw_things(mut picture: Picture, trail: Trail, map: resources.map.Map, paint: Paint, lens: Lens) {
+    let things = find_things(map, paint, lens, trail)
+    for column in 0..picture.width {
+        let steps = trail.steps.view_of()[trail.starts[column.to_u64()]..trail.starts[column.to_u64() + 1]]
+        // The numbers of the things in this column that are not drawn yet.
+        let waiting: Vec<u64> = []
+        for number in 0..things.len() {
+            if covers(paint, things[number], column) { waiting.push(number) }
+        }
+        let i = steps.len()
+        while i > 0 {
+            i -= 1
+            let wall = map.walls[steps[i].wall.to_u64()]
+            if !is_masked(wall) { continue }
+            let .Some(end) = map.wall_end(wall) else { continue }
+            // First what stands behind the wall.
+            let nearer: Vec<u64> = []
+            for number in waiting {
+                if beside(wall, end, things[number]) > 0.0 {
+                    nearer.push(number)
+                } else {
+                    draw_thing(mut picture, map, paint, lens, column, things[number], steps)
+                }
+            }
+            draw_mask(mut picture, map, paint, lens, column, steps[i])
+            waiting = nearer
+        }
+        for number in waiting { draw_thing(mut picture, map, paint, lens, column, things[number], steps) }
+    }
+}
+
 priv fn ray_of(lens: Lens, column: u32) -> Ray {
     let aside = (column.to_f64() + COLUMN_MIDDLE - lens.middle_x) / lens.scale_x
     Ray {

@@ -110,6 +110,8 @@ pub const Surface.FLIP_X: u16 = 16
 pub const Surface.FLIP_Y: u16 = 32
 /// The picture follows the sector's first wall instead of the map's axes.
 pub const Surface.ALONG_WALL: u16 = 64
+/// On a floor: sprites take their light from it even under a sky.
+pub const Surface.LIGHTS_SPRITES: u16 = 0x8000
 
 pub fn Surface.has(s: Surface, flag: u16) -> bool { s.flags & flag != 0 }
 
@@ -212,6 +214,17 @@ pub struct SpriteExtra {
 
 /// The type of a marker where a player starts (`kMarkerSPStart`).
 pub const Sprite.START_MARKER: i16 = 1
+
+/// Whether a sprite is there to be seen. When a map starts, the original removes or hides start
+/// markers, the markers that link sectors, exploding traps and triggers, whatever their flags say
+/// (`warpInit`, `actInit`, `InitGenerator`).
+pub fn Sprite.is_seen(s: Sprite) -> bool {
+    if s.has(Sprite.INVISIBLE) { return false }
+    match s.kind {
+        Sprite.START_MARKER | 2 | 6 | 7 | 459 | 700 => false,
+        kind => kind < 9 || kind > 14,
+    }
+}
 
 /// Reads a whole map.
 pub fn Map.from_bytes(bytes: [u8]) -> Map fails { Error } {

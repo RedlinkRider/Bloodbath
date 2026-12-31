@@ -1,0 +1,221 @@
+/// The maps and pictures here are made up.
+namespace render
+
+priv const PICTURE: u16 = 50
+
+/// A sprite 50 units ahead, whose place is its middle. Each pixel of its picture covers 1 unit in
+/// both directions: 4 columns and 3.84 rows of a view 300 high.
+priv fn sprite_at(x: i32, y: i32, sector: u16) -> resources.map.Sprite {
+    resources.map.Sprite {
+        x, y, z: 0, sector: .Some(sector), status: 0, angle: 0, kind: 0,
+        picture: PICTURE, shade: 0, palette: 0, x_repeat: 5, y_repeat: 4, x_offset: 0, y_offset: 0,
+        flags: resources.map.Sprite.CENTERED, extra: .None,
+    }
+}
+
+priv fn with_sprite(map: resources.map.Map, sprite: resources.map.Sprite) -> resources.map.Map {
+    resources.map.Map { sprites: [sprite], ..map.clone() }
+}
+
+/// The picture is 8 pixels wide and 12 high.
+priv fn drawn(map: resources.map.Map) -> Picture { drawn_from(map, looking(0.0)) }
+
+priv fn drawn_from(map: resources.map.Map, eye: Eye) -> Picture {
+    let paint = Paint.new()
+    paint.put_tile(PICTURE, numbered(8, 12))
+    draw(map, paint, eye, 400, 300)
+}
+
+test "a sprite stands at its place in its size" {
+    let picture = drawn(with_sprite(square(), sprite_at(50, 0, 0)))
+    // 32 columns and 46 rows around the middle.
+    assert at(picture, 184, 127) == 0x00 && at(picture, 215, 172) == 0x7b
+    assert at(picture, 183, 150) == 32 && at(picture, 216, 150) == 32
+    assert at(picture, 200, 126) == 32 && at(picture, 200, 173) == 32
+    assert at(picture, 200, 150) == 0x46
+    // To the right, and farther away: about half the size.
+    let far = drawn(with_sprite(square(), sprite_at(99, 49, 0)))
+    assert at(far, 299, 150) == 0x46 && at(far, 307, 150) == 32 && at(far, 290, 150) == 32
+}
+
+test "a sprite that is not centered stands on its place" {
+    let sprite = resources.map.Sprite { flags: 0, ..sprite_at(50, 0, 0) }
+    let picture = drawn(with_sprite(square(), sprite))
+    assert at(picture, 200, 149) == 0x4b && at(picture, 200, 150) == 32
+    assert at(picture, 200, 104) == 0x40 && at(picture, 200, 103) == 32
+}
+
+test "offsets of tile and sprite add up" {
+    let paint = Paint.new()
+    // 1 to the right and 2 down.
+    paint.put_tile(PICTURE, resources.art.Tile { animation: 0x0002_0100, ..numbered(8, 12) })
+    let sprite = resources.map.Sprite { x_offset: 1, y_offset: -1, ..sprite_at(50, 0, 0) }
+    let picture = draw(with_sprite(square(), sprite), paint, looking(0.0), 400, 300)
+    // The place is 2 pixels right of the middle and 1 below, so the picture moves left and up.
+    assert at(picture, 200, 150) == 0x67
+    let flipped = resources.map.Sprite { flags: resources.map.Sprite.CENTERED | resources.map.Sprite.FLIP_X, ..sprite }
+    // Now it moves right: from column 192 on. The place is its third pixel, the sixth of the tile.
+    assert at(draw(with_sprite(square(), flipped), paint, looking(0.0), 400, 300), 200, 150) == 0x57
+}
+
+test "a sprite can be flipped" {
+    let sprite = sprite_at(50, 0, 0)
+    sprite.flags |= resources.map.Sprite.FLIP_X
+    assert at(drawn(with_sprite(square(), sprite)), 184, 127) == 0x70
+    sprite.flags = resources.map.Sprite.CENTERED | resources.map.Sprite.FLIP_Y
+    assert at(drawn(with_sprite(square(), sprite)), 184, 127) == 0x0b
+}
+
+test "sprites of odd size have their middle pixel at their place" {
+    let paint = Paint.new()
+    paint.put_tile(PICTURE, numbered(3, 3))
+    let picture = draw(with_sprite(square(), sprite_at(50, 0, 0)), paint, looking(0.0), 400, 300)
+    // The place is the corner of the middle pixel, half a pixel off its middle.
+    assert at(picture, 200, 150) == 0x11 && at(picture, 196, 146) == 0x00 && at(picture, 204, 154) == 0x22
+}
+
+test "one sees through the holes of a sprite" {
+    let tile = numbered(8, 12)
+    tile.pixels[4 * 12 + 6] = SEE_THROUGH
+    let paint = Paint.new()
+    paint.put_tile(PICTURE, move tile)
+    let picture = draw(with_sprite(square(), sprite_at(50, 0, 0)), paint, looking(0.0), 400, 300)
+    assert at(picture, 200, 150) == 32 && at(picture, 200, 154) == 0x47
+}
+
+/// A sprite much higher than the room.
+priv fn tall(x: i32, y: i32, sector: u16) -> resources.map.Sprite {
+    resources.map.Sprite { y_repeat: 200, ..sprite_at(x, y, sector) }
+}
+
+test "level floors and ceilings cut a sprite off, others do not" {
+    let map = with_sprite(square(), tall(50, 0, 0))
+    // They are 62.5 units away: 240 rows at this depth, so the view is full.
+    assert at(drawn(map), 200, 0) >= 0x40 && at(drawn(map), 200, 299) >= 0x40
+    map.sectors[0].ceiling.z = -320
+    map.sectors[0].floor.z = 320
+    // Now 20 units, 76.8 rows.
+    let low = drawn(map)
+    assert at(low, 200, 72) == CEILING && at(low, 200, 73) == 0x45
+    assert at(low, 200, 226) == 0x46 && at(low, 200, 227) == FLOOR
+    map.sectors[0].ceiling.flags = resources.map.Surface.SKY
+    map.sectors[0].floor.flags = resources.map.Surface.SLOPED
+    let open = drawn(map)
+    assert at(open, 200, 72) == 0x45 && at(open, 200, 227) == 0x46
+}
+
+test "walls hide the sprites behind them" {
+    // From the second room, 5 units high here, into the first.
+    let map = with_sprite(two_rooms(), tall(-50, 0, 0))
+    map.sectors[1].ceiling.z = -80
+    let eye = Eye { x: 150.0, sector: 1, ..looking(1024.0) }
+    let picture = drawn_from(map, eye)
+    assert at(picture, 200, 130) == CEILING && at(picture, 200, 131) == 0x45
+    // To the left of the doorway stands a solid wall.
+    map.sprites[0] = tall(150, 0, 1)
+    assert at(drawn_from(map, looking(512.0)), 200, 150) == 33
+}
+
+test "a slanted wall behind a sprite does not cut into it" {
+    // Looking into the corner. The sprite is 32 units wide and 5 away from the right wall, so its
+    // left part lies beyond that wall.
+    let sprite = resources.map.Sprite { x_repeat: 20, ..sprite_at(95, 60, 0) }
+    let picture = drawn_from(with_sprite(square(), sprite), looking(256.0))
+    assert at(picture, 127, 149) == 0x05
+}
+
+/// `sprite` as seen by `looking(0.0)`.
+priv fn thing_of(map: resources.map.Map, sprite: resources.map.Sprite) -> Thing {
+    let paint = Paint.new()
+    paint.put_tile(PICTURE, numbered(8, 12))
+    let assert .Some(thing) = facing_thing(map, paint, lens_for(looking(0.0), 400, 300), sprite, 0)
+    thing
+}
+
+test "a wall hides what is deeper than its visible part" {
+    let map = square()
+    map.walls[0] = resources.map.Wall { x: 50, y: -10, ..map.walls[0] }
+    map.walls[1] = resources.map.Wall { x: 60, y: 10, ..map.walls[1] }
+    let lens = lens_for(looking(0.0), 400, 300)
+    // The first two are in front of the wall's line, the third is behind it.
+    assert !hides(map, lens, 0, thing_of(map, sprite_at(55, 60, 0)))
+    assert hides(map, lens, 0, thing_of(map, sprite_at(70, 60, 0)))
+    assert hides(map, lens, 0, thing_of(map, sprite_at(55, -5, 0)))
+    assert !hides(map, lens, 0, thing_of(map, sprite_at(45, -30, 0)))
+}
+
+test "only the part of a wall inside the view counts" {
+    let map = square()
+    map.walls[0] = resources.map.Wall { x: 100, y: -300, ..map.walls[0] }
+    map.walls[1] = resources.map.Wall { x: 400, y: 0, ..map.walls[1] }
+    // It enters the view, which is as wide as it is deep, 200 units ahead.
+    let depths = visible_depths(lens_for(looking(0.0), 400, 300), map.walls[0], map.walls[1])
+    assert (depths.0 - 200.0).abs() < 0.001 && depths.1 == 400.0
+    let turned = visible_depths(lens_for(looking(0.0), 400, 300), map.walls[1], map.walls[0])
+    assert turned.0 == 400.0 && (turned.1 - 200.0).abs() < 0.001
+}
+
+test "at the same depth, what is higher or lower than the eye comes first" {
+    let level = thing_of(square(), sprite_at(50, 0, 0))
+    let low = thing_of(square(), resources.map.Sprite { z: 500, ..sprite_at(50, 0, 0) })
+    assert level.apart == 0.0 && low.apart == 500.0 - 96.0
+    assert order(low, level) == .Less && order(level, low) == .Greater && order(low, low) == .Equal
+}
+
+test "a nearer sprite covers a farther one, whatever their order in the map" {
+    let near = resources.map.Sprite { y_repeat: 200, ..sprite_at(50, 0, 0) }
+    let far = resources.map.Sprite { x_repeat: 20, flags: resources.map.Sprite.CENTERED | resources.map.Sprite.FLIP_X, ..sprite_at(80, 0, 0) }
+    let map = square()
+    map.sprites = [near, far]
+    let picture = drawn(map)
+    assert at(picture, 200, 150) == 0x46 && at(picture, 220, 150) == 0x16
+    map.sprites = [far, near]
+    assert drawn(map).pixels == picture.pixels
+}
+
+test "a fence covers what stands behind it, and not what stands before it" {
+    let paint = fence()
+    paint.put_tile(PICTURE, numbered(8, 12))
+    let map = fenced(0)
+    // Column 110 looks 45 units to the left for every 100 ahead. The fence is 0x23 there.
+    map.sprites = [sprite_at(120, -54, 1)]
+    assert at(draw(map, paint, looking(0.0), 400, 300), 110, 150) == 0x23
+    map.sprites = [sprite_at(80, -36, 0)]
+    assert at(draw(map, paint, looking(0.0), 400, 300), 110, 150) == 0x46
+    // Through a hole one sees it too. Column 90 is 55 units to the left for every 100.
+    map.sprites = [sprite_at(120, -66, 1)]
+    assert at(draw(map, paint, looking(0.0), 400, 300), 90, 150) == 0x46
+}
+
+test "a sprite is as dark as its place" {
+    let sector = square().sectors[0]
+    sector.floor.shade = 5
+    sector.ceiling.shade = 9
+    assert shade_in(sector, 2) == 7
+    sector.ceiling.flags = resources.map.Surface.SKY
+    assert shade_in(sector, 2) == 11
+    sector.floor.flags = resources.map.Surface.LIGHTS_SPRITES
+    assert shade_in(sector, 2) == 7
+    assert shade_in(sector, 126) == 127
+}
+
+test "sprites that cannot be seen are left out" {
+    let empty = drawn(square()).pixels
+    let sprite = sprite_at(50, 0, 0)
+    let left_out: Vec<resources.map.Sprite> = [
+        resources.map.Sprite { flags: resources.map.Sprite.INVISIBLE, ..sprite },
+        resources.map.Sprite { x_repeat: 0, ..sprite },
+        resources.map.Sprite { y_repeat: 0, ..sprite },
+        resources.map.Sprite { sector: .None, ..sprite },
+        resources.map.Sprite { sector: .Some(9), ..sprite },
+        resources.map.Sprite { picture: 51, ..sprite },
+        resources.map.Sprite { x: 4, ..sprite },
+        resources.map.Sprite { x: -50, ..sprite },
+    ]
+    for hidden in left_out { assert drawn(with_sprite(square(), hidden)).pixels == empty }
+    // A room that no ray reaches, in the same place.
+    let map = square()
+    add_room(mut map, -100, -100, 100, 100, -1000, 1000)
+    let other = drawn(with_sprite(map, sprite_at(50, 0, 1)))
+    assert other.pixels == empty
+}

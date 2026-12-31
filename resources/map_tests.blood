@@ -105,6 +105,19 @@ test "reads the look of a sprite" {
     assert !sprite.has(Sprite.FLIP_Y) && !sprite.has(Sprite.INVISIBLE)
 }
 
+test "markers and hidden sprites are not seen" {
+    let sprite = Map.from_bytes(sample())?.sprites[0]
+    assert sprite.is_seen()
+    let invisible = Sprite { flags: Sprite.INVISIBLE, ..sprite }
+    assert !invisible.is_seen()
+    let hidden: Vec<i16> = []
+    for kind in 0i16..800 {
+        let other = Sprite { kind, ..sprite }
+        if !other.is_seen() { hidden.push(kind) }
+    }
+    assert hidden == [1, 2, 6, 7, 9, 10, 11, 12, 13, 14, 459, 700]
+}
+
 test "knows in which games a sprite is there" {
     let bytes = sample()
     let sprite = Map.from_bytes(bytes)?.sprites[0]
