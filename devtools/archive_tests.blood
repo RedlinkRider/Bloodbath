@@ -17,7 +17,7 @@ priv fn small_archive() -> Vec<u8> {
 }
 
 test "rff lists an archive" {
-    provide { std.sys.MemFs, std.sys.Stdio.Capture, PretendDesktop } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, Rest } {
         std.sys.Fs.write("A.RFF", small_archive())?
         assert run(["rff", "A.RFF"]) == 0
         assert std.sys.Stdio.Capture.stdout_text()? == "A.RFF: version 2.0, 1 entries\ntype name           size    offset  id\nTXT  HELLO            5        32  7\n"
@@ -26,14 +26,14 @@ test "rff lists an archive" {
 }
 
 test "rff names a missing file" {
-    provide { std.sys.MemFs, std.sys.Stdio.Capture, PretendDesktop } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, Rest } {
         assert run(["rff", "NONE.RFF"]) == 1
         assert std.sys.Stdio.Capture.stderr_text()?.contains("NONE.RFF")
     }
 }
 
 test "rff names a damaged file and the damage" {
-    provide { std.sys.MemFs, std.sys.Stdio.Capture, PretendDesktop } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, Rest } {
         let bytes = small_archive()
         bytes.truncate(60)
         std.sys.Fs.write("CUT.RFF", bytes)?
@@ -45,7 +45,7 @@ test "rff names a damaged file and the damage" {
 }
 
 test "an unknown tool is a usage error" {
-    provide { std.sys.MemFs, std.sys.Stdio.Capture, PretendDesktop } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, Rest } {
         assert run(["nonsense"]) == 2
     }
 }

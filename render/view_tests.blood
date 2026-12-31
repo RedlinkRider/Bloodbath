@@ -168,8 +168,7 @@ priv fn pillar() -> resources.map.Map {
 
 /// The walls that a column's ray reached.
 priv fn steps_of(map: resources.map.Map, eye: Eye, column: u64) -> Vec<Step> {
-    let picture = draw_flat(map, eye, 400, 300)
-    let trail = draw_rooms(mut picture, map, Paint.new(), lens_for(eye, 400, 300))
+    let trail = draw_rooms(map, Paint.new(), lens_for(eye, 400, 300), 0, 400, 300).trail
     assert trail.starts.len() == 401
     trail.steps.view_of()[trail.starts[column]..trail.starts[column + 1]].to_vec()
 }
@@ -292,4 +291,39 @@ test "survives damaged maps" (seed: u64, mut t: std.Tape) {
     let picture = draw(map, paint, eye, 16, 9)
     assert picture.pixels.len() == 16 * 9
     assert picture.holes <= 16 * 9
+}
+
+priv fn same_on_cores(map: resources.map.Map, paint: Paint, eye: Eye, width: u32, height: u32) -> bool needs { std.tasks.Tasks } {
+    let one = draw(map, paint, eye, width, height)
+    let several = draw_on_cores(map, paint, eye, width, height)
+    several.width == width && several.height == height && several.pixels == one.pixels && several.holes == one.holes
+}
+
+test "several cores draw the same picture as one" {
+    provide { std.tasks.PoolTasks } {
+        let paint = fence()
+        paint.put_tile(PICTURE, numbered(8, 12))
+        let map = with_sprite(fenced(0), sprite_at(150, 20, 1))
+        // Also with fewer columns than strips, and a number of columns that no strip fits evenly.
+        for width in [400u32, 397, 5, 1] {
+            for turn in 0u32..8 { assert same_on_cores(map, paint, looking(turn.to_f64() * 256.0), width, 150) }
+        }
+        // A map with a hole.
+        map.sectors[1].wall_count = 1
+        assert draw(map, paint, looking(0.0), 397, 150).holes > 0
+        assert same_on_cores(map, paint, looking(0.0), 397, 150)
+    }
+}
+
+test "a sprite shows in strips that do not see its sector" {
+    provide { std.tasks.PoolTasks } {
+        let paint = Paint.new()
+        paint.put_tile(PICTURE, numbered(8, 12))
+        // The eye looks at the corner, so only the left half sees the second room. The sprite stands
+        // just inside of that and is wider than what is seen of the room.
+        let sprite = resources.map.Sprite { x_repeat: 40, ..sprite_at(101, 90, 1) }
+        let map = with_sprite(two_rooms(), sprite)
+        assert at(draw(map, paint, looking(256.0), 400, 150), 205, 75) != at(draw(two_rooms(), paint, looking(256.0), 400, 150), 205, 75)
+        assert same_on_cores(map, paint, looking(256.0), 400, 150)
+    }
 }

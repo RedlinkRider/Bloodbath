@@ -1,25 +1,21 @@
 /// The window on the desktop. The only place that talks to it.
 namespace devtools
 
-/// Something that can show a window, so that tests can play the desktop.
-pub service Desktop {
-    /// Shows the flight in a window that opens in this size, until it is over.
-    fn show(mut flight: Flight, title: str, width: u32, height: u32) fails { Failure }
-}
+/// What a window on the Wayland desktop needs.
+pub layer WindowSystem = { std.sys.Env, std.sys.Unix, std.sys.Net, std.sys.Poll, bwl.ScmSys }
 
-/// The Wayland desktop that the environment names.
-pub layer WaylandDesktop = { OverWayland, bwl.ScmSys }
+/// How `bwl` hands pictures to the desktop: the one part that `main` has to provide.
+pub layer PassingFiles = { bwl.ScmSys }
 
-priv layer OverWayland: Desktop needs { std.sys.Env, std.sys.Unix, std.sys.Net, std.sys.Poll, bwl.ScmSys } {
-    fn show(mut flight: Flight, title: str, width: u32, height: u32) fails { Failure } {
-        show_window(mut flight, bwl.ClientWindowConfig { title: title.clone(), app_id: "bloodbath", width, height }) catch {
-            error => fail window_failure(error),
-        }
+/// Shows the flight in a window that opens in this size, until it is over.
+priv fn show(mut flight: Flight, title: str, width: u32, height: u32) needs { WindowSystem, std.tasks.Tasks } fails { Failure } {
+    show_window(mut flight, bwl.ClientWindowConfig { title: title.clone(), app_id: "bloodbath", width, height }) catch {
+        error => fail window_failure(error),
     }
 }
 
 priv fn show_window(mut flight: Flight, config: bwl.ClientWindowConfig)
-    needs { std.sys.Env, std.sys.Unix, std.sys.Net, std.sys.Poll, bwl.ScmSys } fails { bwl.ClientError }
+    needs { WindowSystem, std.tasks.Tasks } fails { bwl.ClientError }
 {
     let poller = std.sys.Poll.open() catch { error => fail .Io { detail: "${error.kind}" } }
     defer { std.sys.Poll.close(mut poller) ?? () }

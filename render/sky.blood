@@ -46,7 +46,7 @@ priv fn fill_sky(
     let row = from
     while row < to {
         let y = (middle + (row.to_f64() + 0.5 - lens.horizon_y) * by_row).floor().to_i64()
-        picture.pixels[row.to_u64() * picture.width.to_u64() + column.to_u64()] =
+        picture.pixels[index_of(picture, column, row)] =
             shaded(paint, surface.palette, step, color_upright(tile, x, y))
         row += 1
     }

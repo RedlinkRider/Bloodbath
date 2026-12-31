@@ -2,5 +2,6 @@
 Package {
     name: "render"
     caps: []
+    test_caps: [.Scheduler]
     deps: [Dep { name: "resources" }]
 }

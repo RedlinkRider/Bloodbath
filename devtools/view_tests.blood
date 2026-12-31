@@ -85,7 +85,7 @@ priv fn looks_at_wall(picture: image.Image) -> bool {
 }
 
 test "view draws from a place in the asked size" {
-    provide { std.sys.MemFs, std.sys.Stdio.Capture, PretendDesktop } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, Rest } {
         write_game(room_archive([], .None))?
         assert run(["view", "game", "E1M1", "out.png", "--at", "-500,1000,0", "--angle", "-1024", "--size", "40x30"]) == 0
         let picture = image.decode(std.sys.Fs.read("out.png")?, image.Caps.default())?
@@ -98,7 +98,7 @@ test "view draws from a place in the asked size" {
 }
 
 test "view looks from the asked player's start" {
-    provide { std.sys.MemFs, std.sys.Stdio.Capture, PretendDesktop } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, Rest } {
         write_game(room_archive([start_marker()], .Some(2)))?
         assert run(["view", "game", "E1M1", "out.png", "--start", "3", "--size", "40x30"]) == 0
         assert std.sys.Stdio.Capture.stdout_text()?.contains("from 916.0,1000.0,-14512.0 in sector 0, angle 0.0")
@@ -107,7 +107,7 @@ test "view looks from the asked player's start" {
 }
 
 test "view shows the objects of the asked difficulty" {
-    provide { std.sys.MemFs, std.sys.Stdio.Capture, PretendDesktop } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, Rest } {
         write_game(room_archive([Object { x: -300, y: 1000, status: 0, angle: 0, kind: 0 }], .Some(0)))?
         for skill in 1u8..=5 {
             assert run(["view", "game", "E1M1", "out.png", "--at", "-500,1000,0", "--size", "40x30", "--skill", "$skill"]) == 0
@@ -122,7 +122,7 @@ test "view shows the objects of the asked difficulty" {
 }
 
 test "view says what is wrong with its options" {
-    provide { std.sys.MemFs, std.sys.Stdio.Capture, PretendDesktop } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, Rest } {
         write_game(room_archive([], .None))?
         assert complaint(["view", "game", "E1M1", "out.png", "--at", "9999,0,0"]).contains("outside every sector")
         assert complaint(["view", "game", "E1M1", "out.png", "--at", "1,2"]).contains("needs 3 numbers")

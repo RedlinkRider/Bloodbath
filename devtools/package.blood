@@ -2,6 +2,7 @@
 Package {
     name: "devtools"
     caps: [.Clock, .Env, .Fs, .Net, .Random, .Stdio]
+    test_caps: [.Scheduler]
     deps: [
         Dep { name: "resources" }
         Dep { name: "render" }

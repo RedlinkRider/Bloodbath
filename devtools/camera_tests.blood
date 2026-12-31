@@ -172,7 +172,7 @@ test "a number key jumps to that player's start" {
 }
 
 test "pictures follow while something is held, and stop after" {
-    provide { std.sys.MemFs } {
+    provide { std.sys.MemFs, std.tasks.PoolTasks } {
         let f = wide_flight()?
         assert next_picture(mut f, (4, 3)) is .Some(_)
         ask_at(mut f, [0])
@@ -192,7 +192,7 @@ test "pictures follow while something is held, and stop after" {
 }
 
 test "turning with the mouse gives a new picture, mere pointing does not" {
-    provide { std.sys.MemFs } {
+    provide { std.sys.MemFs, std.tasks.PoolTasks } {
         let f = wide_flight()?
         assert next_picture(mut f, (4, 3)) is .Some(_)
         ask_at(mut f, [0])

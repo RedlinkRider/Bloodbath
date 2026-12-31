@@ -75,7 +75,7 @@ priv fn opacity_of(translucent: bool, dense: bool) -> Opacity {
 /// Puts a color into the picture, mixed with what is there already if it is translucent. As in
 /// `tvlineasm1` of NBlood.
 priv fn put(mut picture: Picture, paint: Paint, column: u32, row: i64, color: u8, opacity: Opacity) {
-    let place = row.to_u64() * picture.width.to_u64() + column.to_u64()
+    let place = index_of(picture, column, row)
     let mixed = color
     if paint.blend is .Some(table) {
         match opacity {

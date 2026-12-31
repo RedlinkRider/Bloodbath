@@ -29,10 +29,10 @@ priv fn new_flight(move scene: Scene) -> Flight {
 
 /// `bloodbath dev fly`: opens a window to fly through the map until it is closed, and then prints
 /// where the eye was.
-priv fn fly(game: str, name: str, options: ViewOptions) needs { std.sys.Fs, std.sys.Stdio, Desktop } fails { Failure } {
+priv fn fly(game: str, name: str, options: ViewOptions) needs { std.sys.Fs, std.sys.Stdio, WindowSystem, std.tasks.Tasks } fails { Failure } {
     let (width, height) = view_size(options)?
     let flight = new_flight(load_scene(game, name, options)?)
-    Desktop.show(mut flight, "Bloodbath: $name", width, height)?
+    show(mut flight, "Bloodbath: $name", width, height)?
     std.sys.Stdio.write_out("${place_of(flight.eye)}\n") catch { error => fail Failure.File(error) }
 }
 
@@ -79,7 +79,7 @@ priv fn handle_key(mut f: Flight, key: u32, pressed: bool) {
 }
 
 /// The next picture for a window of this size, or `.None` while nothing new is to be seen.
-priv fn next_picture(mut f: Flight, size: (u32, u32)) -> Option<bwl.PixelCanvas> {
+priv fn next_picture(mut f: Flight, size: (u32, u32)) -> Option<bwl.PixelCanvas> needs { std.tasks.Tasks } {
     // A window can be larger than what we draw, or have no size for a moment.
     let width = std.num.clamp(size.0, 1, VIEW_PIXELS)
     let height = std.num.clamp(size.1, 1, VIEW_PIXELS)
@@ -87,6 +87,6 @@ priv fn next_picture(mut f: Flight, size: (u32, u32)) -> Option<bwl.PixelCanvas>
     f.wanted = false
     f.stale = false
     f.shown = (width, height)
-    let picture = render.draw(f.scene.map, f.scene.paint, f.eye, width, height)
+    let picture = render.draw_on_cores(f.scene.map, f.scene.paint, f.eye, width, height)
     .Some(bwl.PixelCanvas { width, height, rgba: colors_of(picture, f.scene.palette) })
 }

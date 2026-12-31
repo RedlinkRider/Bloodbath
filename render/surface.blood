@@ -79,7 +79,7 @@ priv fn fill_surface(
         let y = ray.y + ray.step_y * meets
         let across = (pixel_on(axes.0, x, y) + x_offset).floor().to_i64().rem_floor(tile.width.to_i64())
         let down = (pixel_on(axes.1, x, y) + y_offset).floor().to_i64().rem_floor(tile.height.to_i64())
-        picture.pixels[row.to_u64() * picture.width.to_u64() + column.to_u64()] =
+        picture.pixels[index_of(picture, column, row)] =
             shaded(paint, surface.palette, step_at(map, sector, surface.shade, meets), tile.color_at(across.to_u16(), down.to_u16()))
         row += 1
     }

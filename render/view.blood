@@ -26,6 +26,8 @@ pub struct Picture {
     pub pixels: Vec<u8>,
     /// How many pixels show nothing, because the map ended without a wall. 0 in a sound map.
     pub holes: u64,
+    /// The number of its first column in the whole view, above 0 only in a strip.
+    priv first: u32,
 }
 
 /// Height units per unit in the plane.
@@ -81,18 +83,63 @@ priv struct Trail {
     starts: Vec<u64>,
 }
 
+/// Some neighboring columns of a picture. Only the rooms and things in front of the eye tie strips
+/// together, so each can be drawn on a core of its own.
+priv struct Strip { picture: Picture, trail: Trail }
+
+/// Strips for each core. Some views have far more to draw on one side than on the other.
+priv const STRIPS_PER_CORE: u32 = 4
+
 /// Draws the view. In a picture of 4 by 3 it spans 90 degrees sideways; a wider one shows more.
 pub fn draw(map: resources.map.Map, paint: Paint, eye: Eye, width: u32, height: u32) -> Picture
     requires width > 0 && height > 0
 {
-    let count = width.to_u64() * height.to_u64()
-    let pixels = Vec.with_capacity<u8>(count)
-    for _ in 0..count { pixels.push(0) }
-    let picture = Picture { width, height, pixels, holes: 0 }
     let lens = lens_for(eye, width, height)
-    let trail = draw_rooms(mut picture, map, paint, lens)
-    draw_things(mut picture, trail, map, paint, lens)
-    picture
+    let strips: Vec<Strip> = [draw_rooms(map, paint, lens, 0, width, height)]
+    let things = find_things(map, paint, lens, strips)
+    draw_things(mut strips[0], things, map, paint, lens)
+    joined(strips, width, height)
+}
+
+/// Draws the same picture as `draw`, on several cores at once.
+pub fn draw_on_cores(map: resources.map.Map, paint: Paint, eye: Eye, width: u32, height: u32) -> Picture
+    needs { std.tasks.Tasks } requires width > 0 && height > 0
+{
+    let lens = lens_for(eye, width, height)
+    let count = std.num.clamp(std.tasks.Tasks.width().to_u32() * STRIPS_PER_CORE, 1, width)
+    let numbers: Vec<u32> = []
+    for number in 0..count { numbers.push(number) }
+    let strips = std.tasks.par_map_dynamic(numbers, 1, { number =>
+        draw_rooms(map, paint, lens, strip_start(number, count, width), strip_start(number + 1, count, width), height)
+    })
+    // A sprite can reach into strips that do not see its sector, so all strips share the things.
+    let things = find_things(map, paint, lens, strips)
+    std.tasks.par_for_chunks_mut(mut strips, 1, { _, mut own => draw_things(mut own[0], things, map, paint, lens) })
+    joined(strips, width, height)
+}
+
+/// The first column of a strip, and so the end of the one before.
+priv fn strip_start(number: u32, count: u32, width: u32) -> u32 {
+    (number.to_u64() * width.to_u64() / count.to_u64()).to_u32()
+}
+
+/// Puts strips side by side.
+priv fn joined(strips: [Strip], width: u32, height: u32) -> Picture {
+    let pixels = Vec.with_capacity<u8>(width.to_u64() * height.to_u64())
+    for row in 0..height.to_u64() {
+        for strip in strips {
+            let wide = strip.picture.width.to_u64()
+            pixels.push_bytes(strip.picture.pixels.view_of()[row * wide..(row + 1) * wide])
+        }
+    }
+    let holes: u64 = 0
+    for strip in strips { holes += strip.picture.holes }
+    Picture { width, height, pixels, holes, first: 0 }
+}
+
+/// Where a pixel is in the picture. Columns count from the left edge of the whole view.
+priv fn index_of(picture: Picture, column: u32, row: i64) -> u64 {
+    row.to_u64() * picture.width.to_u64() + (column - picture.first).to_u64()
 }
 
 priv fn lens_for(eye: Eye, width: u32, height: u32) -> Lens {
@@ -109,27 +156,33 @@ priv fn lens_for(eye: Eye, width: u32, height: u32) -> Lens {
     }
 }
 
-/// Draws everything that nothing can be seen through.
-priv fn draw_rooms(mut picture: Picture, map: resources.map.Map, paint: Paint, lens: Lens) -> Trail {
+/// Draws everything that nothing can be seen through, in the columns from `first` up to but not
+/// including `end`.
+priv fn draw_rooms(map: resources.map.Map, paint: Paint, lens: Lens, first: u32, end: u32, height: u32) -> Strip {
+    let count = (end - first).to_u64() * height.to_u64()
+    let pixels = Vec.with_capacity<u8>(count)
+    for _ in 0..count { pixels.push(0) }
+    let picture = Picture { width: end - first, height, pixels, holes: 0, first }
     let trail = Trail { steps: [], starts: [0] }
-    for column in 0..picture.width { draw_column(mut picture, mut trail, map, paint, lens, column) }
-    trail
+    for column in first..end { draw_column(mut picture, mut trail, map, paint, lens, column) }
+    Strip { picture, trail }
 }
 
 /// Draws what lies in front of the rooms, column by column and from far to near.
-priv fn draw_things(mut picture: Picture, trail: Trail, map: resources.map.Map, paint: Paint, lens: Lens) {
-    let things = find_things(map, paint, lens, trail)
-    for column in 0..picture.width {
-        let steps = trail.steps.view_of()[trail.starts[column.to_u64()]..trail.starts[column.to_u64() + 1]]
+priv fn draw_things(mut strip: Strip, things: [Thing], map: resources.map.Map, paint: Paint, lens: Lens) {
+    let starts = strip.trail.starts
+    for i in 0..strip.picture.width {
+        let column = strip.picture.first + i
+        let steps = strip.trail.steps.view_of()[starts[i.to_u64()]..starts[i.to_u64() + 1]]
         // The numbers of the things in this column that are not drawn yet.
         let waiting: Vec<u64> = []
         for number in 0..things.len() {
             if meet(lens, paint, things[number], column) is .Some(_) { waiting.push(number) }
         }
-        let i = steps.len()
-        while i > 0 {
-            i -= 1
-            let wall = map.walls[steps[i].wall.to_u64()]
+        let left = steps.len()
+        while left > 0 {
+            left -= 1
+            let wall = map.walls[steps[left].wall.to_u64()]
             if !is_masked(wall) { continue }
             let .Some(end) = map.wall_end(wall) else { continue }
             // First what stands behind the wall.
@@ -138,13 +191,13 @@ priv fn draw_things(mut picture: Picture, trail: Trail, map: resources.map.Map, 
                 if beside(wall, end, things[number]) > 0.0 {
                     nearer.push(number)
                 } else {
-                    draw_thing(mut picture, map, paint, lens, column, things[number], steps)
+                    draw_thing(mut strip.picture, map, paint, lens, column, things[number], steps)
                 }
             }
-            draw_mask(mut picture, map, paint, lens, column, steps[i])
+            draw_mask(mut strip.picture, map, paint, lens, column, steps[left])
             waiting = nearer
         }
-        for number in waiting { draw_thing(mut picture, map, paint, lens, column, things[number], steps) }
+        for number in waiting { draw_thing(mut strip.picture, map, paint, lens, column, things[number], steps) }
     }
 }
 
@@ -257,7 +310,7 @@ priv fn flat_color(tile: u16) -> u8 { (tile % 251 + 1).to_u8() }
 priv fn fill(mut picture: Picture, column: u32, from: i64, to: i64, color: u8) {
     let row = from
     while row < to {
-        picture.pixels[row.to_u64() * picture.width.to_u64() + column.to_u64()] = color
+        picture.pixels[index_of(picture, column, row)] = color
         row += 1
     }
 }

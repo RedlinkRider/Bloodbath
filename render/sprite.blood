@@ -53,10 +53,12 @@ priv const FACING_WIDTH: f64 = 128.0 / 160.0
 priv const NEAREST: f64 = 4.0
 
 /// The sprites that may show, from far to near. Only sectors that a ray reached count.
-priv fn find_things(map: resources.map.Map, paint: Paint, lens: Lens, trail: Trail) -> Vec<Thing> {
+priv fn find_things(map: resources.map.Map, paint: Paint, lens: Lens, strips: [Strip]) -> Vec<Thing> {
     let reached: Vec<bool> = []
     for _ in map.sectors { reached.push(false) }
-    for step in trail.steps { reached[step.sector.to_u64()] = true }
+    for strip in strips {
+        for step in strip.trail.steps { reached[step.sector.to_u64()] = true }
+    }
     let things: Vec<Thing> = []
     for sprite in map.sprites {
         let .Some(number) = sprite.sector else { continue }
