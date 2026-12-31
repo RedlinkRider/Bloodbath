@@ -55,6 +55,8 @@ Sprites that face the viewer are drawn after the rooms, from far to near, togeth
 
 A sprite that hangs like a wall has its own depth in each column, and is compared with the walls there. If it hangs exactly on a wall, it shows only on the side of its own sector.
 
+A sprite that lies like a floor is met by each row at its own depth, like a floor, but walls hide it by its place, like a sprite that faces the viewer.
+
 Many things have a picture for each of eight sides, or for five of them, whose mirror images serve for the rest. Others depend on their state, such as switches. The next view starts after the frames of the one before, so its number is known only once that tile is loaded.
 
 ### Masked walls

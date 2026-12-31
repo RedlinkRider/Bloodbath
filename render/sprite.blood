@@ -1,5 +1,5 @@
-/// Draws sprites that face the viewer or hang on walls. Placement as in `classicDrawSprite` and `viewProcessSprites`
-/// of NBlood.
+/// Draws sprites that face the viewer or hang on walls. Placement as in `classicDrawSprite` and
+/// `viewProcessSprites` of NBlood. Those that lie are in `lying.blood`.
 namespace render
 
 /// A sprite as this view shows it.
@@ -14,7 +14,7 @@ priv struct Thing {
     flip_x: bool,
     flip_y: bool,
     stance: Stance,
-    /// The height of its upper edge, and how much of it a pixel covers.
+    /// The height of its upper edge, or of the whole thing if it lies, and how much of it a pixel covers.
     top: f64,
     z_per_pixel: f64,
     /// Heights beyond which nothing of it shows.
@@ -32,6 +32,8 @@ priv enum Stance {
     Facing { left: f64, columns_per_pixel: f64 },
     /// The place in the plan where the picture starts, and the way from one pixel to the next.
     Hanging { x: f64, y: f64, along_x: f64, along_y: f64 },
+    /// The axes across and down the picture.
+    Lying { across: Axis, down: Axis },
 }
 
 /// Where a column of the view meets a thing.
@@ -59,9 +61,9 @@ priv fn find_things(map: resources.map.Map, paint: Paint, lens: Lens, trail: Tra
         let .Some(number) = sprite.sector else { continue }
         if number.to_u64() >= map.sectors.len() || !reached[number.to_u64()] { continue }
         if !sprite.is_seen() || sprite.x_repeat == 0 || sprite.y_repeat == 0 { continue }
-        // TODO: draw sprites that lie flat on floors.
-        if sprite.has(resources.map.Sprite.ON_FLOOR) { continue }
-        let found = if sprite.has(resources.map.Sprite.ON_WALL) {
+        let found = if sprite.has(resources.map.Sprite.ON_FLOOR) {
+            lying_thing(map, paint, lens, sprite, number)
+        } else if sprite.has(resources.map.Sprite.ON_WALL) {
             hanging_thing(map, paint, lens, sprite, number)
         } else {
             facing_thing(map, paint, lens, sprite, number)
@@ -202,7 +204,9 @@ priv fn hides(map: resources.map.Map, lens: Lens, number: u32, thing: Thing) -> 
     let beyond_start = thing.depth > depths.0
     let beyond_end = thing.depth > depths.1
     if beyond_start && beyond_end { return true }
-    (beyond_start || beyond_end) && beside(wall, end, thing) < 0.0
+    if !beyond_start && !beyond_end { return false }
+    let side = beside(wall, end, thing)
+    side < 0.0 || side == 0.0 && thing.stance is .Lying { .. } && wall.next_sector == .Some(thing.sector)
 }
 
 /// Whether a wall is in front of a hanging thing, which is at `depth` in this column. If it hangs
@@ -257,6 +261,10 @@ priv fn meet(lens: Lens, paint: Paint, thing: Thing, column: u32) -> Option<Meet
             across = (((x - ray.x) * ray.step_y - (y - ray.y) * ray.step_x) / slant).floor()
             if depth <= 0.0 { return .None }
         },
+        .Lying { across: axis, down } => {
+            let .Some(stretch) = stretch_over(ray_of(lens, column), axis, down, tile) else { return .None }
+            depth = stretch.0
+        },
     }
     if across < 0.0 || across >= tile.width.to_f64() { return .None }
     .Some(Meeting { across: across.to_u16(), depth })
@@ -268,6 +276,9 @@ priv fn draw_thing(mut picture: Picture, map: resources.map.Map, paint: Paint, l
     let .Some(tile) = tile_of(paint, thing.picture) else { return }
     let depth = meeting.depth
     let gap = open_for(map, lens, thing, depth, steps, picture.height)
+    if thing.stance is .Lying { across, down } {
+        return fill_lying(mut picture, map, paint, lens, column, thing, across, down, gap)
+    }
     let bottom = thing.top + tile.height.to_f64() * thing.z_per_pixel
     let row = row_of(lens, thing.top, depth, gap.top, std.num.max(gap.top, gap.bottom))
     let end = row_of(lens, bottom, depth, row, std.num.max(row, gap.bottom))

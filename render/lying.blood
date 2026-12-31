@@ -1,0 +1,85 @@
+/// Draws sprites that lie flat like floors. Placement as in the last part of `classicDrawSprite` of
+/// NBlood.
+namespace render
+
+/// A sprite that lies flat. The upper edge of its picture points where the sprite looks.
+priv fn lying_thing(map: resources.map.Map, paint: Paint, lens: Lens, sprite: resources.map.Sprite, number: u16) -> Option<Thing> {
+    let z = sprite.z.to_f64()
+    // Seen exactly from the side it is a line.
+    if z == lens.eye.z { return .None }
+    let from_below = lens.eye.z > z
+    // Without `FLIP_Y` its front is up.
+    if sprite.has(resources.map.Sprite.ONE_SIDED) && from_below != sprite.has(resources.map.Sprite.FLIP_Y) { return .None }
+    let shown = shown_side(map, paint, lens.eye, sprite)
+    let .Some(tile) = tile_of(paint, shown.picture) else { return .None }
+
+    let turn = sprite.angle.to_f64() * std.f64.PI / 1024.0
+    let x_offset = tile.x_offset().to_i64() + sprite.x_offset.to_i64()
+    let y_offset = tile.y_offset().to_i64() + sprite.y_offset.to_i64()
+    // QUIRK: `FLIP_Y` turns the offset, but not the picture.
+    let left = (tile.width / 2).to_i64() + if shown.flip_x { -x_offset } else { x_offset }
+    let above = (tile.height / 2).to_i64() + if sprite.has(resources.map.Sprite.FLIP_Y) { -y_offset } else { y_offset }
+    let stance = Stance.Lying {
+        across: axis_through(sprite, -turn.sin(), turn.cos(), sprite.x_repeat, left),
+        down: axis_through(sprite, -turn.cos(), -turn.sin(), sprite.y_repeat, above),
+    }
+    let sector = map.sectors[number.to_u64()]
+    let thing = new_thing(lens, sprite, number, sector, tile, shown, stance, -std.f64.INFINITY, std.f64.INFINITY)
+    thing.top = z
+    thing.apart = (z - lens.eye.z).abs()
+    .Some(move thing)
+}
+
+/// The axis in a direction that counts `pixels` at the sprite's place.
+priv fn axis_through(sprite: resources.map.Sprite, by_x: f64, by_y: f64, repeat: u8, pixels: i64) -> Axis {
+    let units = repeat.to_f64() / 4.0
+    let axis = Axis { start: 0.0, by_x: by_x / units, by_y: by_y / units }
+    axis.start = pixels.to_f64() - pixel_on(axis, sprite.x.to_f64(), sprite.y.to_f64())
+    axis
+}
+
+/// The depths between which a ray is above or below a lying picture, or `.None` if it passes by.
+priv fn stretch_over(ray: Ray, across: Axis, down: Axis, tile: resources.art.Tile) -> Option<(f64, f64)> {
+    let near: f64 = 0.0
+    let far = std.f64.MAX
+    for side in [(across, tile.width), (down, tile.height)] {
+        let at_eye = pixel_on(side.0, ray.x, ray.y)
+        let by_depth = side.0.by_x * ray.step_x + side.0.by_y * ray.step_y
+        let size = side.1.to_f64()
+        if by_depth == 0.0 {
+            if at_eye < 0.0 || at_eye >= size { return .None }
+            continue
+        }
+        let first = -at_eye / by_depth
+        let last = (size - at_eye) / by_depth
+        near = std.num.max(near, std.num.min(first, last))
+        far = std.num.min(far, std.num.max(first, last))
+    }
+    if near < far { .Some((near, far)) } else { .None }
+}
+
+/// Draws a lying thing in one column, within the rows of `gap`.
+priv fn fill_lying(mut picture: Picture, map: resources.map.Map, paint: Paint, lens: Lens, column: u32, thing: Thing, across: Axis, down: Axis, gap: Gap) {
+    let .Some(tile) = tile_of(paint, thing.picture) else { return }
+    let ray = ray_of(lens, column)
+    let .Some(stretch) = stretch_over(ray, across, down, tile) else { return }
+    let most = std.num.max(gap.top, gap.bottom)
+    let at_near = row_of(lens, thing.top, stretch.0, gap.top, most)
+    let at_far = row_of(lens, thing.top, stretch.1, gap.top, most)
+    let sector = map.sectors[thing.sector.to_u64()]
+    let row = std.num.min(at_near, at_far)
+    while row < std.num.max(at_near, at_far) {
+        let depth = (thing.top - lens.eye.z) / (height_of_row(lens, row, 1.0) - lens.eye.z)
+        let x = pixel_on(across, ray.x + ray.step_x * depth, ray.y + ray.step_y * depth)
+        let y = pixel_on(down, ray.x + ray.step_x * depth, ray.y + ray.step_y * depth)
+        // Rounding at the edges may lead just outside.
+        let column_in = std.num.clamp(x.floor(), 0.0, (tile.width - 1).to_f64()).to_u16()
+        let row_in = std.num.clamp(y.floor(), 0.0, (tile.height - 1).to_f64()).to_u16()
+        let color = tile.color_at(if thing.flip_x { tile.width - 1 - column_in } else { column_in }, row_in)
+        if color != SEE_THROUGH {
+            picture.pixels[row.to_u64() * picture.width.to_u64() + column.to_u64()] =
+                shaded(paint, thing.palette, step_at(map, sector, thing.shade, depth), color)
+        }
+        row += 1
+    }
+}

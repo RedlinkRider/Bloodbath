@@ -1,0 +1,74 @@
+/// Sprites that lie like floors. `sprite_at` and `drawn` are in `sprite_tests.blood`.
+namespace render
+
+/// 10 units below the eye, looking away from it. A pixel covers 1 unit, so it reaches from 6 units
+/// before its place to 6 beyond, and 4 to each side.
+priv fn lying_at(x: i32, y: i32, sector: u16) -> resources.map.Sprite {
+    resources.map.Sprite { z: 160, x_repeat: 4, flags: resources.map.Sprite.ON_FLOOR, ..sprite_at(x, y, sector) }
+}
+
+test "a lying sprite is seen in perspective" {
+    let picture = drawn(with_sprite(square(), lying_at(50, 0, 0)))
+    // 10 units are 1,920 rows at depth 1: rows 184.3 to 193.6 below the horizon at 150.
+    assert at(picture, 200, 183) == 32 && at(picture, 200, 184) == 0x40
+    assert at(picture, 200, 188) == 0x46
+    assert at(picture, 200, 193) == 0x4b && at(picture, 200, 194) == 32
+    // 4 units are 18 columns at the near edge, 14 at the far one.
+    assert at(picture, 182, 193) == 0x0b && at(picture, 181, 193) == 32
+    assert at(picture, 186, 184) == 0x00 && at(picture, 185, 184) == 32
+}
+
+test "a lying sprite turns with its angle" {
+    // Looking to the right, its left edge is far and its upper edge right.
+    let picture = drawn(with_sprite(square(), resources.map.Sprite { angle: 512, ..lying_at(50, 0, 0) }))
+    assert at(picture, 178, 190) == 0x6b && at(picture, 221, 190) == 0x60
+    assert at(picture, 200, 186) == 0x15
+}
+
+test "flips and offsets of a lying sprite" {
+    let sprite = resources.map.Sprite { x_offset: 1, y_offset: 2, ..lying_at(50, 0, 0) }
+    assert at(drawn(with_sprite(square(), sprite)), 200, 188) == 0x58
+    sprite.flags |= resources.map.Sprite.FLIP_X | resources.map.Sprite.FLIP_Y
+    // The picture is mirrored across, but keeps its upper edge: 7 - 3 and 4.
+    assert at(drawn(with_sprite(square(), sprite)), 200, 188) == 0x44
+}
+
+test "a lying sprite with one side is seen from above, or flipped from below" {
+    let sprite = lying_at(50, 0, 0)
+    sprite.flags |= resources.map.Sprite.ONE_SIDED
+    assert at(drawn(with_sprite(square(), sprite)), 200, 188) == 0x46
+    sprite.z = -160
+    assert at(drawn(with_sprite(square(), sprite)), 200, 111) == 32
+    sprite.flags |= resources.map.Sprite.FLIP_Y
+    assert at(drawn(with_sprite(square(), sprite)), 200, 111) == 0x46
+    sprite.z = 160
+    assert at(drawn(with_sprite(square(), sprite)), 200, 188) == 32
+    // At the height of the eye there is nothing to see.
+    sprite.z = 0
+    assert drawn(with_sprite(square(), sprite)).pixels == drawn(square()).pixels
+}
+
+test "one can stand over a lying sprite" {
+    // It reaches from 14 units behind the eye to 26 before it.
+    let sprite = resources.map.Sprite { y_repeat: 16, z: 480, ..lying_at(6, 0, 0) }
+    let picture = drawn(with_sprite(square(), sprite))
+    // 30 units below the eye the view starts at a depth of 38.4: nothing yet.
+    assert at(picture, 200, 299) != 0x40
+    sprite.z = 160
+    // 10 units below, it starts at 12.8. The place is 6 ahead, and a pixel covers 4 units.
+    assert at(drawn(with_sprite(square(), sprite)), 200, 299) == 0x44
+}
+
+test "a sprite that lies exactly in a doorway belongs to its sector" {
+    let map = two_rooms()
+    let paint = Paint.new()
+    paint.put_tile(PICTURE, numbered(8, 12))
+    // Seen at a slant, so that one end of the doorway is nearer than the sprite and one farther.
+    let lens = lens_for(looking(128.0), 400, 300)
+    let assert .Some(here) = lying_thing(map, paint, lens, lying_at(100, 0, 0), 0)
+    let assert .Some(beyond) = lying_thing(map, paint, lens, lying_at(100, 0, 1), 1)
+    assert !hides(map, lens, 1, here) && hides(map, lens, 1, beyond)
+    // One that faces the viewer shows in either case.
+    let assert .Some(facing) = facing_thing(map, paint, lens, sprite_at(100, 0, 1), 1)
+    assert !hides(map, lens, 1, facing)
+}

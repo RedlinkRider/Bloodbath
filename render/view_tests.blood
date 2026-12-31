@@ -258,6 +258,8 @@ test "survives damaged maps" (seed: u64, mut t: std.Tape) {
                 map.walls[wall].flags = resources.map.Wall.MASKED
             },
             2 => {
+                map.sprites.push(resources.map.Sprite { x: far, x_repeat: number.to_u8() + 1, ..lying_at(0, far, 0) })
+                map.sprites.push(resources.map.Sprite { z: far, y_repeat: 255, ..lying_at(3, 0, 1) })
                 map.walls[wall].next_sector = .None
                 map.walls[wall].flags = resources.map.Wall.MASKED
             },
