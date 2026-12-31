@@ -31,8 +31,8 @@ test "a floor's picture can follow the first wall" {
 test "a floor shows the pixel where the line of sight meets it" {
     let map = square()
     let paint = numbered_tiles(20)
-    // In the last row one looks down 149.5 pixels: 0.623 units for each unit of depth. The floor is
-    // 50 units below, so the place is 80.3 units ahead and just right of the middle: pixel 5, -1.
+    // In the last row one looks down 149.5 pixels: 0.779 units for each unit of depth. The floor is
+    // 62.5 units below, so the place is 80.3 units ahead and just right of the middle: pixel 5, -1.
     assert at(draw(map, paint, looking(0.0), 400, 300), 200, 299) == 0x5f
     // An eighth of its 8 columns and 3 of its 16 rows further.
     map.sectors[0].floor = resources.map.Surface { x_offset: 32, y_offset: 48, ..map.sectors[0].floor }
@@ -41,9 +41,9 @@ test "a floor shows the pixel where the line of sight meets it" {
 
 test "a sloped floor is met where it really is" {
     let map = square()
-    // Looking down the map, the floor is 25 units below the eye and falls 1 unit every 4. The last
+    // Looking down the map, the floor is 31.25 units below the eye and falls 1.25 every 4. The last
     // row meets it 67 units ahead, not 40 as if it were level: pixel -1, -5.
-    map.sectors[0].floor = resources.map.Surface { z: 0, slope: 1024, flags: resources.map.Surface.SLOPED, ..map.sectors[0].floor }
+    map.sectors[0].floor = resources.map.Surface { z: 0, slope: 1280, flags: resources.map.Surface.SLOPED, ..map.sectors[0].floor }
     let picture = draw(map, numbered_tiles(20), looking(512.0), 400, 300)
     assert at(picture, 200, 299) == 0x7b
 }

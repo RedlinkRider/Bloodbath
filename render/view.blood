@@ -13,6 +13,8 @@ pub struct Eye {
     pub z: f64,
     /// 2,048 steps to a full turn, clockwise from the x axis.
     pub angle: f64,
+    /// How far down the picture the horizon lies, from 0 to 1. Higher values look up.
+    pub horizon: f64,
     pub sector: u16,
 }
 
@@ -29,9 +31,10 @@ pub struct Picture {
 /// Height units per unit in the plane.
 priv const Z_PER_UNIT: f64 = 16.0
 
-/// The original draws 320 by 200 pixels that are 1.2 times as high as wide on the screen, with the
-/// same scale in both directions. So everything looks 1.2 times as high as wide.
-priv const STRETCH: f64 = 1.2
+/// How much taller than wide things look. For 160 columns of width the original gives 128 rows of
+/// height, on a screen whose pixels were 1.2 times as high as wide (`owallmost`, at 320 by 200).
+/// NBlood rounds this to 1 (`videoSetCorrectedAspect`).
+priv const STRETCH: f64 = 128.0 / 160.0 * 1.2
 
 /// Where in its column a ray runs. A little off the middle, so that someone who stands in a doorway
 /// and looks along it has no ray exactly on the line between the two sectors, which is in neither.
@@ -43,7 +46,8 @@ priv struct Lens {
     forward_x: f64,
     forward_y: f64,
     middle_x: f64,
-    middle_y: f64,
+    /// The row of the horizon.
+    horizon_y: f64,
     /// Pixels per unit of width and height at a depth of 1.
     scale_x: f64,
     scale_y: f64,
@@ -67,7 +71,7 @@ pub fn draw(map: resources.map.Map, paint: Paint, eye: Eye, width: u32, height: 
         forward_x: turn.cos(),
         forward_y: turn.sin(),
         middle_x: width.to_f64() / 2.0,
-        middle_y: height.to_f64() / 2.0,
+        horizon_y: height.to_f64() * eye.horizon,
         scale_x,
         scale_y: scale_x * STRETCH,
     }
@@ -164,7 +168,7 @@ priv fn draw_sector(
 /// The first row whose middle is not above height `z` at this depth, kept between `least` and `most`.
 priv fn Lens.row(l: Lens, z: f64, depth: f64, least: i64, most: i64) -> i64 {
     // The eye may touch a wall. Dividing by 0 would lose the sign.
-    let row = l.middle_y + l.scale_y * (z - l.eye.z) / Z_PER_UNIT / std.num.max(depth, 0.001)
+    let row = l.horizon_y + l.scale_y * (z - l.eye.z) / Z_PER_UNIT / std.num.max(depth, 0.001)
     // Compared before converting, as the row can be far beyond any whole number.
     if row <= least.to_f64() { return least }
     if row >= most.to_f64() { return most }
@@ -173,7 +177,7 @@ priv fn Lens.row(l: Lens, z: f64, depth: f64, least: i64, most: i64) -> i64 {
 
 /// The height at the middle of a row at this depth.
 priv fn height_of_row(l: Lens, row: i64, depth: f64) -> f64 {
-    l.eye.z + (row.to_f64() + 0.5 - l.middle_y) / l.scale_y * depth * Z_PER_UNIT
+    l.eye.z + (row.to_f64() + 0.5 - l.horizon_y) / l.scale_y * depth * Z_PER_UNIT
 }
 
 /// A color that tells tiles apart, for want of their pictures.

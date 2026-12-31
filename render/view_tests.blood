@@ -1,5 +1,5 @@
 /// The maps here are made up. Seen from the middle of a room, all numbers can be worked out by hand:
-/// in a picture 300 high, one unit at depth 1 is 200 pixels wide and 240 high.
+/// in a picture 300 high, one unit at depth 1 is 200 pixels wide and 192 high.
 namespace render
 
 /// Tiles of the test rooms, whose flat colors are one higher.
@@ -47,23 +47,23 @@ priv fn join(mut map: resources.map.Map, wall: u64, other_wall: u64, sector: u16
     map.walls[other_wall].next_sector = .Some(sector)
 }
 
-/// A room 200 units wide and deep around the eye, 50 units high in each direction.
+/// A room 200 units wide and deep around the eye, 62.5 units high in each direction.
 priv fn square() -> resources.map.Map {
     let map = empty_map()
-    add_room(mut map, -100, -100, 100, 100, -800, 800)
+    add_room(mut map, -100, -100, 100, 100, -1000, 1000)
     map
 }
 
-/// The square, and behind its right wall a second room whose floor is 25 units higher and whose
-/// ceiling is 25 units lower. It reaches to a depth of 200.
+/// The square, and behind its right wall a second room whose floor is 31.25 units higher
+/// and whose ceiling is as much lower. It reaches to a depth of 200.
 priv fn two_rooms() -> resources.map.Map {
     let map = square()
-    add_room(mut map, 100, -100, 200, 100, -400, 400)
+    add_room(mut map, 100, -100, 200, 100, -500, 500)
     join(mut map, 1, 7, 0, 1)
     map
 }
 
-priv fn looking(angle: f64) -> Eye { Eye { x: 0.0, y: 0.0, z: 0.0, angle, sector: 0 } }
+priv fn looking(angle: f64) -> Eye { Eye { x: 0.0, y: 0.0, z: 0.0, angle, horizon: 0.5, sector: 0 } }
 
 /// Without pictures, so that every tile shows its flat color.
 priv fn draw_flat(map: resources.map.Map, eye: Eye, width: u32, height: u32) -> Picture {
@@ -74,7 +74,7 @@ priv fn at(picture: Picture, x: u64, y: u64) -> u8 { picture.pixels[y * picture.
 
 test "a room shows ceiling, wall and floor" {
     let picture = draw_flat(square(), looking(0.0), 400, 300)
-    // At depth 100 the edges are 50 units away: 50 * 240 / 100 = 120 pixels from the middle.
+    // At depth 100 the edges are 62.5 units away: 62.5 * 192 / 100 = 120 pixels from the middle.
     assert at(picture, 200, 29) == CEILING
     assert at(picture, 200, 30) == 32
     assert at(picture, 200, 269) == 32
@@ -101,10 +101,17 @@ test "four by three spans 90 degrees, and wider pictures show more" {
     assert at(wide, 0, 150) == 31 && at(wide, 533, 150) == 33
 }
 
+test "the horizon can move" {
+    // The wall reaches from row 30 to 270 around a horizon at 150. Now it lies at 135.
+    let picture = draw_flat(square(), Eye { horizon: 0.45, ..looking(0.0) }, 400, 300)
+    assert at(picture, 200, 14) == CEILING && at(picture, 200, 15) == 32
+    assert at(picture, 200, 254) == 32 && at(picture, 200, 255) == FLOOR
+}
+
 test "a portal shows the room behind it between its steps" {
     let picture = draw_flat(two_rooms(), looking(0.0), 400, 300)
-    // The first room ends 120 pixels from the middle, the opening 25 * 240 / 100 = 60, and the
-    // far wall 25 * 240 / 200 = 30.
+    // The first room ends 120 pixels from the middle, the opening 31.25 * 192 / 100 = 60, and
+    // the far wall 31.25 * 192 / 200 = 30.
     let column: Vec<u8> = []
     for row in [29u64, 30, 89, 90, 119, 120, 179, 180, 209, 210, 269, 270] { column.push(at(picture, 200, row)) }
     assert column == [CEILING, 32, 32, CEILING, CEILING, 36, 36, FLOOR, FLOOR, 32, 32, FLOOR]
@@ -113,7 +120,7 @@ test "a portal shows the room behind it between its steps" {
 
 test "a closed door hides what is behind" {
     let map = two_rooms()
-    map.sectors[1].ceiling.z = 400
+    map.sectors[1].ceiling.z = 500
     let picture = draw_flat(map, looking(0.0), 400, 300)
     assert at(picture, 200, 100) == 32 && at(picture, 200, 260) == 32
     assert picture.holes == 0
@@ -182,7 +189,7 @@ test "standing on a wall and looking along it leaves no holes" {
     for angle in [0.0f64, 512.0, 1024.0, 1536.0] {
         // On the solid top wall, and in the middle of the doorway.
         for place in [(0.0f64, -100.0f64), (100.0, 0.0)] {
-            let eye = Eye { x: place.0, y: place.1, z: 0.0, angle, sector: 0 }
+            let eye = Eye { x: place.0, y: place.1, z: 0.0, angle, horizon: 0.5, sector: 0 }
             assert draw_flat(two_rooms(), eye, 401, 301).holes == 0
         }
     }
@@ -191,7 +198,7 @@ test "standing on a wall and looking along it leaves no holes" {
 test "rooms may overlap in the plan" {
     let map = two_rooms()
     // A third room in the place of the second, which nothing leads to.
-    add_room(mut map, 90, -100, 150, 100, -800, 800)
+    add_room(mut map, 90, -100, 150, 100, -1000, 1000)
     assert draw_flat(map, looking(0.0), 400, 300).pixels == draw_flat(two_rooms(), looking(0.0), 400, 300).pixels
 }
 
@@ -200,8 +207,8 @@ test "finds the sector around a place" {
     assert find_sector(map, 0, 0, 0) == .Some(0)
     assert find_sector(map, 150, 0, 0) == .Some(1)
     assert find_sector(map, 201, 0, 0) == .None
-    add_room(mut map, -100, -100, 100, 100, 800, 1600)
-    assert find_sector(map, 0, 0, 1000) == .Some(2)
+    add_room(mut map, -100, -100, 100, 100, 1000, 1600)
+    assert find_sector(map, 0, 0, 1200) == .Some(2)
     assert find_sector(map, 0, 0, 9999) == .Some(0)
     // A pillar is not part of the room.
     assert find_sector(pillar(), 50, 0, 0) == .None

@@ -17,8 +17,8 @@ priv fn numbered_tiles(number: u16) -> Paint {
 }
 
 /// The right wall of the square, tile 31, is seen from its middle at depth 100. It is 200 units long
-/// and 1,600 high. With repeat 1 across, it shows 8 pixels, each 25 units wide: 50 pixels of the
-/// view. With repeat 16 upwards, a pixel is 128 height units: 8 units, 19.2 pixels of the view.
+/// and 2,000 high. With repeat 1 across, it shows 8 pixels, each 25 units wide: 50 pixels of the
+/// view. With repeat 16 upwards, a pixel is 128 height units: 8 units, 15.4 pixels of the view.
 priv fn one_wall(flags: u16, x_offset: u8, y_offset: u8) -> resources.map.Map {
     let map = square()
     map.walls[1] = resources.map.Wall { x_repeat: 1, y_repeat: 16, flags, x_offset, y_offset, ..map.walls[1] }
@@ -50,7 +50,7 @@ test "flips turn the picture around" {
 test "a picture aligned at the bottom hangs from the floor" {
     let map = one_wall(resources.map.Wall.ALIGN_BOTTOM, 0, 0)
     // The ceiling is now 3 and a half pixels lower, but the floor stays.
-    map.sectors[0].ceiling.z = -800 + 448
+    map.sectors[0].ceiling.z = -1000 + 448
     let picture = draw(map, numbered_tiles(31), looking(0.0), 400, 300)
     // The floor's edge is row 270; the last pixel above it is the picture's last row.
     assert at(picture, 10, 269) == 0x0f && at(picture, 10, 245) == 0x0e
@@ -75,9 +75,9 @@ test "steps hang their pictures from the opening" {
     map.walls[1] = resources.map.Wall { x_repeat: 1, y_repeat: 16, ..map.walls[1] }
     // Above, half a pixel over the opening is the last row. Below, the first one starts there.
     assert step_colors(map, 31) == (0x0f, 0x00)
-    // Aligned, both hang from the ceiling: 9.5 * 0.2734 rows are 2, 184.5 * 0.0521 are 9.
+    // Aligned, both hang from the ceiling: rows 50.5 and 185.5 below it, 15.36 for each pixel.
     map.walls[1].flags = resources.map.Wall.ALIGN_BOTTOM
-    assert step_colors(map, 31) == (0x02, 0x09)
+    assert step_colors(map, 31) == (0x03, 0x0c)
 }
 
 test "a step can take its look from the other side" {

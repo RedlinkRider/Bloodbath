@@ -76,7 +76,7 @@ priv fn looks_at_wall(picture: image.Image) -> bool {
 test "view draws from a place in the asked size" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         write_game(room_archive([], .None))?
-        assert run(["view", "game", "E1M1", "out.png", "--at", "0,1000,0", "--angle", "-1024", "--size", "40x30"]) == 0
+        assert run(["view", "game", "E1M1", "out.png", "--at", "-500,1000,0", "--angle", "-1024", "--size", "40x30"]) == 0
         let picture = image.decode(std.sys.Fs.read("out.png")?, image.Caps.default())?
         assert picture.w == 40 && picture.h == 30
         assert looks_at_wall(picture)
@@ -105,7 +105,7 @@ test "view says what is wrong with its options" {
             assert complaint(["view", "game", "E1M1", "out.png", "--size", size.clone()]).contains("must be 1 to 4096")
         }
         assert complaint(["view", "game", "E1M1", "out.png", "--start", "4294967295"]).contains("no start")
-        assert run(["view", "game", "E1M1", "out.png", "--at", "0,1000,0", "--start", "1"]) == 2
+        assert run(["view", "game", "E1M1", "out.png", "--at", "-500,1000,0", "--start", "1"]) == 2
         assert std.sys.Fs.exists("out.png")? == false
     }
 }

@@ -5,6 +5,9 @@ namespace devtools
 /// player 8,880 above it, and the eyes 0x1600 above that (`playerStart`, `eyeAboveZ`).
 priv const EYE_ABOVE_START: i32 = 8880 + 0x1600
 
+/// The original puts the horizon at row 90 of 200, a little above the middle (`defaultHoriz`).
+priv const HORIZON: f64 = 0.45
+
 /// Longest side of a view, so that a typing mistake cannot fill the memory.
 priv const VIEW_PIXELS: u32 = 4096
 
@@ -67,7 +70,7 @@ priv fn find_eye(map: resources.map.Map, name: str, options: ViewOptions) -> ren
 }
 
 priv fn eye_at(x: i32, y: i32, z: i32, angle: i32, sector: u16) -> render.Eye {
-    render.Eye { x: x.to_f64(), y: y.to_f64(), z: z.to_f64(), angle: (angle & 2047).to_f64(), sector }
+    render.Eye { x: x.to_f64(), y: y.to_f64(), z: z.to_f64(), angle: (angle & 2047).to_f64(), horizon: HORIZON, sector }
 }
 
 /// Reads exactly `count` numbers with a separator between them. `option` is named in complaints.

@@ -47,7 +47,7 @@ Decided on 2026-12-31. For each column of the picture a ray leaves the eye. In e
 * Nothing needs sorting or preparation, and sectors that overlap in the plan stay apart. Slopes need no special case.
 * A ray that finds no wall leaves its pixels undrawn and counts them as holes. A sound map has none.
 * Alternatives: sorting whole walls from near to far, as the Build engine does, which draws long walls with less work but has cases that cannot be ordered; and drawing triangles with a depth buffer, which suits a graphics card. Compare speed before changing.
-* The view spans 90 degrees sideways in a 4:3 picture, and more in a wider one. Heights look 1.2 times as large as widths, because the original's 320x200 pixels were that much higher than wide on the screen.
+* The view spans 90 degrees sideways in a 4:3 picture, and more in a wider one. Heights look 0.96 times as large as widths, as in the original at 320x200: 128 rows for each 160 columns, on a screen whose pixels were 1.2 times as high as wide. NBlood rounds this to 1. The horizon lies at 90 of 200 rows, a little above the middle, as in the original (`defaultHoriz`).
 
 ### Darkness
 
