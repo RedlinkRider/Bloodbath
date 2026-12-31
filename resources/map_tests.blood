@@ -36,7 +36,7 @@ priv fn sample() -> Vec<u8> {
     out.push_u32_le(9)
     for count in [1u16, 3, 1] { out.push_u16_le(count) }
     // Two sky tiles.
-    out.push_bytes([0xeeu8, 0xee, 0xee, 0xee])
+    for number in [1u16, 0xffff] { out.push_u16_le(number) }
 
     let sector = Vec.new<u8>()
     sector.push_u16_le(0)
@@ -83,6 +83,7 @@ test "reads every part of a map" {
     assert map.visibility == 800
     assert map.start.angle == 512 && map.start.sector == .Some(0)
     assert map.sectors.len() == 1 && map.walls.len() == 3 && map.sprites.len() == 1
+    assert map.sky.shape == Sky.TUBE && map.sky.order == [1, -1]
     let sector = map.sectors[0]
     assert sector.first_wall == 0 && sector.wall_count == 3
     let sprite = map.sprites[0]

@@ -44,6 +44,7 @@ pub struct Map {
     pub start: Start,
     /// How fast it gets dark with distance: higher is darker.
     pub visibility: i32,
+    pub sky: Sky,
     pub sectors: Vec<Sector>,
     pub walls: Vec<Wall>,
     pub sprites: Vec<Sprite>,
@@ -53,6 +54,21 @@ pub struct Map {
 /// all have markers, this place means nothing.
 @derive(Copy)
 pub struct Start { pub x: i32, pub y: i32, pub z: i32, pub angle: i16, pub sector: Option<u16> }
+
+/// How the sky is put together. Which picture it shows is up to each surface with `Surface.SKY`.
+pub struct Sky {
+    /// How the sky is bent around the viewer, one of the `Sky` constants. Others count as `ROUND`.
+    pub shape: u8,
+    /// The tiles once around the horizon, each counted from the tile of the surface. A power of two.
+    pub order: Vec<i16>,
+}
+
+/// Spread evenly over the width of the picture.
+pub const Sky.FLAT: u8 = 0
+/// Every direction in its place.
+pub const Sky.ROUND: u8 = 1
+/// As `ROUND`, and also stretched upwards towards the sides, as things at the same distance are.
+pub const Sky.TUBE: u8 = 2
 
 // TODO: decode the remaining fields and the extra data when something uses them.
 
@@ -171,10 +187,11 @@ pub fn Map.from_bytes(bytes: [u8]) -> Map fails { Error } {
     }
 
     let at = HEADER_BYTES
-    // Two bytes for each of 2^bits sky tiles. More than 15 bits cannot be meant.
+    // One number for each of 2^bits sky tiles. More than 15 bits cannot be meant.
     let sky_bits = resources.u16_at(bytes, 22)
     if sky_bits > 15 { fail Error.CutOff { file_size: bytes.len() } }
-    take(bytes, mut at, 2 << sky_bits.to_u64())?
+    let sky = Sky { shape: bytes[32], order: [] }
+    for _ in 0u64..1 << sky_bits.to_u64() { sky.order.push(i16_at(take(bytes, mut at, 2)?, 0)) }
 
     let sectors = Vec.new<Sector>()
     for _ in 0..resources.u16_at(bytes, 37) {
@@ -227,7 +244,7 @@ pub fn Map.from_bytes(bytes: [u8]) -> Map fails { Error } {
     let checksum = resources.u32_at(take(bytes, mut at, 4)?, 0)
     if std.hash.crc32(bytes[..bytes.len() - 4]) != checksum { fail Error.WrongChecksum }
     let visibility = i32_at(bytes, 24)
-    Map { start, visibility, sectors, walls, sprites }
+    Map { start, visibility, sky, sectors, walls, sprites }
 }
 
 /// The wall whose start is the end of the given one, or `.None` if the map names one that is not there.

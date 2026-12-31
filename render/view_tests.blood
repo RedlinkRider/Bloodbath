@@ -23,7 +23,7 @@ priv fn wall(number: u16, x: i32, y: i32, next_in_loop: u16) -> resources.map.Wa
 priv fn empty_map() -> resources.map.Map {
     resources.map.Map {
         start: resources.map.Start { x: 0, y: 0, z: 0, angle: 0, sector: .None },
-        visibility: 0, sectors: [], walls: [], sprites: [],
+        visibility: 0, sky: resources.map.Sky { shape: resources.map.Sky.FLAT, order: [0] }, sectors: [], walls: [], sprites: [],
     }
 }
 
