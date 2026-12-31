@@ -59,11 +59,15 @@ priv fn sample() -> Vec<u8> {
 
     let sprite = Vec.new<u8>()
     for number in [5u32, 0xffff_fffa, 7] { sprite.push_u32_le(number) }
-    sprite.push_bytes([0xeeu8; 12])
+    // Flags and tile; shade, palette, two bytes not read, repeats and offsets.
+    for number in [148u16, 500] { sprite.push_u16_le(number) }
+    sprite.push_bytes([0xf8u8, 21, 0xee, 0xee, 22, 23, 0xfe, 24])
     // Sector, status list, angle, four numbers not read, type.
     for number in [0u16, 6, 1024, 0xeeee, 0xeeee, 0xeeee, 0xeeee, 202] { sprite.push_u16_le(number) }
     push_record(mut out, sprite, 44, 1)
-    out.push_bytes([0xddu8; 16])
+    // Off, and absent at the second and the fifth difficulty.
+    out.push_bytes([0xddu8, 0xbf, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd, 0xdd])
+    out.push_u16_le(0b1110_1001_0111_1111)
     out.push_u16_le(3)
     out.push_bytes([0xddu8; 38])
     out.push_u32_le(std.hash.crc32(out))
@@ -89,7 +93,34 @@ test "reads every part of a map" {
     let sprite = map.sprites[0]
     assert sprite.x == 5 && sprite.y == -6 && sprite.z == 7
     assert sprite.sector == .Some(0) && sprite.status == 6 && sprite.angle == 1024 && sprite.kind == 202
-    assert sprite.data1 == .Some(3)
+    let assert .Some(extra) = sprite.extra
+    assert extra.data1 == 3
+}
+
+test "reads the look of a sprite" {
+    let sprite = Map.from_bytes(sample())?.sprites[0]
+    assert sprite.picture == 500 && sprite.shade == -8 && sprite.palette == 21
+    assert sprite.x_repeat == 22 && sprite.y_repeat == 23 && sprite.x_offset == -2 && sprite.y_offset == 24
+    assert sprite.has(Sprite.FLIP_X) && sprite.has(Sprite.ON_WALL) && sprite.has(Sprite.CENTERED)
+    assert !sprite.has(Sprite.FLIP_Y) && !sprite.has(Sprite.INVISIBLE)
+}
+
+test "knows in which games a sprite is there" {
+    let bytes = sample()
+    let sprite = Map.from_bytes(bytes)?.sprites[0]
+    let there: Vec<bool> = []
+    for difficulty in 0u8..5 { there.push(sprite.is_present(difficulty)) }
+    assert there == [true, false, true, true, false]
+    let assert .Some(off) = sprite.extra
+    assert !off.state
+    let extra = bytes.len() - 4 - 56
+    bytes[extra + 1] = 0x40
+    bytes.put_u16_le(extra + 14, 0x1000)
+    seal(mut bytes)
+    let alone = Map.from_bytes(bytes)?.sprites[0]
+    assert !alone.is_present(0)
+    let assert .Some(on) = alone.extra
+    assert on.state
 }
 
 /// Where the sprite's record starts, counted from the end of the sample.
@@ -112,7 +143,7 @@ test "a sprite without extra data has no numbers from it" {
     bytes.put_u16_le(sprite + 42, 0xffff)
     bytes.truncate(sprite + 44 + 4)
     seal(mut bytes)
-    assert Map.from_bytes(bytes)?.sprites[0].data1 == .None
+    assert Map.from_bytes(bytes)?.sprites[0].extra is .None
 }
 
 test "reads the look of surfaces and walls" {
