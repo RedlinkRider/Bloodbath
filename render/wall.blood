@@ -10,7 +10,7 @@ priv struct WallLook {
     /// Where along the wall, in pixels of the picture before it repeats.
     x: i64,
     y_repeat: u8,
-    /// In 256ths of the picture's height.
+    /// In 256ths of the rows after which the picture repeats.
     y_offset: u8,
     flip_y: bool,
     shade: i8,
@@ -58,8 +58,8 @@ priv fn pixel_along(wall: resources.map.Wall, along: f64) -> i64 {
 }
 
 /// Which row of a picture lies at a height. It may lie outside, as pictures repeat.
-priv fn WallLook.row_at(l: WallLook, z: f64, picture_height: u16) -> i64 {
-    let row = (z - l.z) * l.y_repeat.to_f64() / 2048.0 + l.y_offset.to_f64() * picture_height.to_f64() / 256.0
+priv fn WallLook.row_at(l: WallLook, z: f64, repeat_rows: i64) -> i64 {
+    let row = (z - l.z) * l.y_repeat.to_f64() / 2048.0 + l.y_offset.to_f64() * repeat_rows.to_f64() / 256.0
     (if l.flip_y { -row } else { row }).floor().to_i64()
 }
 
@@ -79,11 +79,12 @@ priv fn fill_wall(
     let .Some(tile) = tile_of(paint, look.picture) else { return fill(mut picture, column, from, to, flat_color(look.picture)) }
     let x = look.x.rem_floor(tile.width.to_i64()).to_u16()
     let step = step_at(map, sector, look.shade, depth)
+    let rows = repeat_rows(tile)
     let row = from
     while row < to {
-        let y = look.row_at(height_of_row(lens, row, depth), tile.height).rem_floor(tile.height.to_i64()).to_u16()
+        let y = look.row_at(height_of_row(lens, row, depth), rows)
         picture.pixels[row.to_u64() * picture.width.to_u64() + column.to_u64()] =
-            shaded(paint, look.palette, step, tile.color_at(x, y))
+            shaded(paint, look.palette, step, color_upright(tile, x, y))
         row += 1
     }
 }

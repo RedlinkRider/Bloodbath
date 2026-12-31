@@ -19,6 +19,15 @@ Never include game content. Give only what is needed to find the case in one's o
 
 ## Findings
 
+### 2026-12-31: Pictures of odd height sat at the wrong place
+
+- Observed with: the sky of every shareware map, against NBlood at the starts of `E1M3` and `E1M4`; then found in the code for walls too.
+- Symptom: the sky lay 4 rows too low.
+- Cause: walls and skies count their vertical offset in 256ths of the rows after which a picture repeats. The original takes the next power of two for that, 512 for a sky of 400 rows. Rows the picture does not have show its next columns.
+- Recovery: we do the same (`repeat_rows` and `color_upright` in `render/paint.blood`).
+- Regression: `render/sky_tests.blood` and `render/wall_tests.blood`.
+- Scope: seen in the sky. On walls taken from NBlood's code (`setup_globals_wall2`), not compared by eye; 15 walls of the shareware maps have such a picture and an offset.
+
 ### 2026-12-31: Our views were a quarter too tall
 
 - Observed with: every map, before the first comparison with NBlood.

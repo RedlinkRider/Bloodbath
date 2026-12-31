@@ -41,6 +41,17 @@ test "offsets move the picture" {
     assert first_colors(one_wall(0, 2, 64)) == [0x24, 0x34, 0x25]
 }
 
+test "offsets count in the next power of two, and so does repeating" {
+    let map = one_wall(0, 2, 64)
+    let paint = Paint.new()
+    paint.put_tile(31, numbered(8, 12))
+    // A quarter of 16 rows, not of 12.
+    assert at(draw(map, paint, looking(0.0), 400, 300), 10, 40) == 0x24
+    map.walls[1].y_offset = 192
+    // Row 12 is not in the picture: the original shows row 0 of the next column there.
+    assert at(draw(map, paint, looking(0.0), 400, 300), 10, 40) == 0x30
+}
+
 test "flips turn the picture around" {
     assert first_colors(one_wall(resources.map.Wall.FLIP_X, 0, 0)) == [0x70, 0x60, 0x71]
     // Rows count backwards from the ceiling: -0.5 and -1.5 are rows 15 and 14.
