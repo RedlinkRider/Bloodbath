@@ -1,0 +1,45 @@
+/// Shows a map in a window.
+namespace devtools
+
+/// `KEY_ESC` of Linux. Keys are numbered by their place on the keyboard, not by what is printed on them.
+priv const ESCAPE: u32 = 1
+
+/// What the window shows, and whether it is time for the next picture. Knows events, but no desktop.
+pub struct Flight {
+    priv scene: Scene,
+    /// The desktop asks for each next picture, so that none is drawn in vain.
+    priv wanted: bool,
+    /// The size of the last picture, 0 before the first.
+    priv shown: (u32, u32),
+    priv over: bool,
+}
+
+priv fn new_flight(move scene: Scene) -> Flight { Flight { scene, wanted: true, shown: (0, 0), over: false } }
+
+/// `bloodbath dev fly`: opens a window and shows the map until it is closed.
+priv fn fly(game: str, name: str, options: ViewOptions) needs { std.sys.Fs, Desktop } fails { Failure } {
+    let (width, height) = view_size(options)?
+    let flight = new_flight(load_scene(game, name, options)?)
+    Desktop.show(mut flight, "Bloodbath: $name", width, height)?
+}
+
+priv fn handle(mut f: Flight, event: bwl.ClientEvent) {
+    match event {
+        .FrameDone { .. } => { f.wanted = true },
+        .CloseRequested => { f.over = true },
+        .Key { key, pressed, .. } => { if pressed && key == ESCAPE { f.over = true } },
+        _ => {},
+    }
+}
+
+/// The next picture for a window of this size, or `.None` while nothing new is to be seen.
+priv fn next_picture(mut f: Flight, size: (u32, u32)) -> Option<bwl.PixelCanvas> {
+    // A window can be larger than what we draw, or have no size for a moment.
+    let width = std.num.clamp(size.0, 1, VIEW_PIXELS)
+    let height = std.num.clamp(size.1, 1, VIEW_PIXELS)
+    if !f.wanted || f.shown == (width, height) { return .None }
+    f.wanted = false
+    f.shown = (width, height)
+    let picture = render.draw(f.scene.map, f.scene.paint, f.scene.eye, width, height)
+    .Some(bwl.PixelCanvas { width, height, rgba: colors_of(picture, f.scene.palette) })
+}

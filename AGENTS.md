@@ -26,7 +26,7 @@ Read [Start here](dev-docs/00_START.md) before any work. It lists which document
 - **Work from evidence.** Record the state before a change, make one change, run the narrowest check, read its output, then continue. Do not keep changing code on intuition.
 - **Verify.** After edits, also run `blood lint`. Report what passed, what failed and what was not run. See [Verification](dev-docs/verification.md).
 - **Follow the original.** Name the routine a behavior comes from. Mark oddities kept on purpose with `// QUIRK:`. Never invent a check, limit or error that blocks a map or play. See [Reproducing the original](dev-docs/engineering-standards.md#reproducing-the-original).
-- **Blood only.** Use Blood's own packages first, then others written in Blood, then our own code. C needs the owner's approval. See [Dependencies](dev-docs/dependencies.md#blood-only).
+- **Blood first.** Use Blood's own packages first, then others written in Blood, then our own code. A package may bring some C; a C library needs the owner's approval. See [Dependencies](dev-docs/dependencies.md#blood-first).
 - **Keep data apart from logic**, and game rules apart from drawing, sound and input.
 - **Use the [glossary](dev-docs/glossary.md)** in code, documents and commit messages. Add missing terms before using them.
 - **Every screen works in 16:9 and 4:3.** Changing screens never shows a black or stale frame. No display setting stops the simulation.

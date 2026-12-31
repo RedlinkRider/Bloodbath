@@ -1,0 +1,46 @@
+/// The window on the desktop. The only place that talks to it.
+namespace devtools
+
+/// Something that can show a window, so that tests can play the desktop.
+pub service Desktop {
+    /// Shows the flight in a window that opens in this size, until it is over.
+    fn show(mut flight: Flight, title: str, width: u32, height: u32) fails { Failure }
+}
+
+/// The Wayland desktop that the environment names.
+pub layer WaylandDesktop = { OverWayland, bwl.ScmSys }
+
+priv layer OverWayland: Desktop needs { std.sys.Env, std.sys.Unix, std.sys.Net, std.sys.Poll, bwl.ScmSys } {
+    fn show(mut flight: Flight, title: str, width: u32, height: u32) fails { Failure } {
+        show_window(mut flight, bwl.ClientWindowConfig { title: title.clone(), app_id: "bloodbath", width, height }) catch {
+            error => fail window_failure(error),
+        }
+    }
+}
+
+priv fn show_window(mut flight: Flight, config: bwl.ClientWindowConfig)
+    needs { std.sys.Env, std.sys.Unix, std.sys.Net, std.sys.Poll, bwl.ScmSys } fails { bwl.ClientError }
+{
+    let poller = std.sys.Poll.open() catch { error => fail .Io { detail: "${error.kind}" } }
+    defer { std.sys.Poll.close(mut poller) ?? () }
+    let window = bwl.WaylandWindow.connect_env(config, mut poller, std.sys.Token { raw: 1 })?
+    defer bwl.WaylandWindow.close(move window, mut poller)
+    let events: Vec<bwl.ClientEvent> = []
+    while !flight.over {
+        if next_picture(mut flight, window.size()) is .Some(canvas) { window.present_rgba(canvas)? }
+        window.step(mut poller, .None, mut events)?
+        for event in events {
+            if event == .Disconnected { fail .Io { detail: "the desktop closed the connection" } }
+            handle(mut flight, event)
+        }
+    }
+}
+
+priv fn window_failure(error: bwl.ClientError) -> Failure {
+    let reason = match error {
+        .MissingDisplay => "no Wayland desktop found: WAYLAND_DISPLAY or XDG_RUNTIME_DIR is not set",
+        .MissingGlobal { interface } => "the desktop does not offer $interface",
+        .Io { detail } | .Protocol { detail } | .InvalidFrame { detail } => detail.clone(),
+    }
+    .Unusable { path: "the window", reason }
+}

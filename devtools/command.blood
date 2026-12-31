@@ -46,6 +46,23 @@ priv enum Tool {
         @cli.Command(value_name: "SKILL", help: "Show what is there at this difficulty, from 1, the easiest, to 5 [default: 3]")
         skill: Option<u32>,
     },
+    @cli.Command(help: "Show a map in a window. Esc closes it")
+    Fly {
+        @cli.Command(positional: true, value_name: "GAME_DIR", help: "The folder with the game's files")
+        game: str,
+        @cli.Command(positional: true, value_name: "MAP", help: "The map's name, such as E1M1")
+        name: str,
+        @cli.Command(value_name: "PLAYER", help: "Look from where this player starts, 1 to 8 [default: 1]")
+        start: Option<u32>,
+        @cli.Command(value_name: "X,Y,Z", conflicts: "start", allow_hyphen_values: true, help: "Look from this place in map units instead, with z growing downwards")
+        at: Option<str>,
+        @cli.Command(value_name: "ANGLE", allow_hyphen_values: true, help: "Look in this direction, 0 to 2047 clockwise, where 0 is right on the map")
+        angle: Option<i32>,
+        @cli.Command(value_name: "WIDTHxHEIGHT", help: "The size the window opens in, up to 4096x4096 [default: 1280x720]")
+        size: Option<str>,
+        @cli.Command(value_name: "SKILL", help: "Show what is there at this difficulty, from 1, the easiest, to 5 [default: 3]")
+        skill: Option<u32>,
+    },
 }
 
 /// Why a tool stopped.
@@ -56,7 +73,7 @@ pub enum Failure {
 }
 
 /// Runs the tool that `args` name, without the word `dev`, and returns the program's exit status.
-pub fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+pub fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio, Desktop } {
     let tool = cli.parse_versioned<Tool>("bloodbath dev", "", args.to_vec()) catch { usage => return cli.report(usage) }
     try {
         match tool {
@@ -65,6 +82,9 @@ pub fn run(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
             .Tile { game, number, out } => save_tile(game, number, out)?,
             .View { game, name, out, start, at, angle, size, skill } => {
                 save_view(game, name, out, ViewOptions { start, at, angle, size, skill })?
+            },
+            .Fly { game, name, start, at, angle, size, skill } => {
+                fly(game, name, ViewOptions { start, at, angle, size, skill })?
             },
         }
         0

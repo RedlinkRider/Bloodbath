@@ -7,6 +7,8 @@ Fetched when building, not stored in this repository. `package.lock` holds the e
 | Component | Version | License | Used for |
 |---|---|---|---|
 | `image`, from [Blood](https://github.com/anomalyco/blood) | 0.1.0, at `v0.0.28` | MIT, copyright (c) 2026 Anomaly | Writing PNG pictures in `bloodbath dev tile` |
+| [`bwl`](https://github.com/ribelo/bwl) | 0.1.0, commit `c3d0e6f` | MIT, copyright (c) 2026 Rafał Krzyważnia | The window of `bloodbath dev fly` |
+| `xml`, from [Blood](https://github.com/anomalyco/blood) | 0.1.0, at `v0.0.28` | MIT, copyright (c) 2026 Anomaly | Brought by `bwl` |
 
 Bloodbath includes no third-party data or assets.
 

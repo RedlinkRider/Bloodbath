@@ -29,8 +29,7 @@ Work through these in order. Expand a step only when it becomes active.
 
 Linux with Wayland only for now. Direction, restrictions and trial results: [Presentation](architecture/presentation.md#platform).
 
-- [ ] Open a window from Bloodbath without C code, by replacing the C file of `bwl`. Decide whether to change a copy, propose it to its author, or write our own small client.
-- [ ] Add captured mouse movement and fullscreen, and check key press and release.
+- [ ] Catch the mouse and add fullscreen. Both need a change in `bwl`: propose it to its author, or keep our own copy.
 - [ ] Try `blood-gamepad` with a real controller.
 - [ ] Play a test tone without a C library. No such Blood package was found.
 

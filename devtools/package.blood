@@ -1,10 +1,16 @@
 /// Tools for making Bloodbath, reached through `bloodbath dev`. The game never needs them.
 Package {
     name: "devtools"
-    caps: [.Fs, .Stdio]
+    caps: [.Clock, .Env, .Fs, .Net, .Random, .Stdio]
     deps: [
         Dep { name: "resources" }
         Dep { name: "render" }
         Dep { name: "image", source: .Blood, caps: [] }
+        Dep {
+            name: "bwl"
+            source: .Git { url: "https://github.com/ribelo/bwl", rev: "c3d0e6fb2b17f41b4f31bd9eb7d5ea29432897a1" }
+            allow_ffi: true
+            caps: [.Clock, .Env, .Fs, .Net, .Random, .Stdio]
+        }
     ]
 }

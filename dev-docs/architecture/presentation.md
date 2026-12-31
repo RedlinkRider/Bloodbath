@@ -6,17 +6,18 @@ Status: the `render` package draws the walls, floors and ceilings of a map with 
 
 * The application owns the window and the event loop. Types of the window library stay there.
 * Input is translated into actions such as "use" or "fire". The engine receives commands, never keys.
-* Decided by the owner: **Blood only**. Use Blood's own packages first, then other packages written in Blood, then our own code. See [Dependencies](../dependencies.md#blood-only).
+* Decided by the owner: **Blood first**. Use Blood's own packages first, then other packages written in Blood, then our own code. See [Dependencies](../dependencies.md#blood-first).
 * Draw the picture on the CPU, as the original did, and hand the finished frame to the window. No GPU library is needed for that.
 * Decided by the owner: for now Bloodbath runs on **Linux with Wayland only**. Keep system code behind one boundary so that others can be added.
 
-Restrictions that follow from Blood only, as far as we know:
+The window comes from `bwl`, chosen by the owner. So far only `bloodbath dev fly` opens one (`devtools/desktop.blood`).
+
+Restrictions that follow from Blood first, as far as we know:
 
 | Restriction | Consequence |
 |---|---|
 | No Blood package plays sound | We write the connection to the sound service |
-| `bwl`'s window has no mouse capture or fullscreen | We add both; the protocol definitions exist |
-| `bwl` passes file descriptors with a C file | Replace it with Blood. A trial showed that this works |
+| `bwl`'s window has no mouse capture, fullscreen or title bar | They need a change in `bwl`; it has the protocol definitions. Propose it to its author or keep our own copy: the owner decides |
 | No C-free X11 package found | X11 desktops are unsupported |
 | No C-free window, mouse capture, gamepad and sound for Windows and macOS | Both are unsupported |
 
@@ -27,7 +28,7 @@ Trials on 2026-12-31, Blood 0.0.28, KDE on Wayland, outside this repository:
 * `bwl` at `c3d0e6f` showed a 320x200 test picture enlarged to 960x600: 287 frames in 2 seconds. Keyboard and mouse were not tried.
 * Blood passed a file descriptor over a socket by calling `sendmsg` and `recvmsg` itself, without C code or `std.Unsafe`.
 
-Candidates. Only `bwl` has been run:
+Candidates. Only `bwl` is in use:
 
 | Need | Candidate | Known limits |
 |---|---|---|

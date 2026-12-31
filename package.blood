@@ -2,5 +2,7 @@ Package {
     name: "bloodbath"
     version: "0.1.0"
     entry: "bloodbath.main"
-    deps: [Dep { name: "devtools", caps: [.Fs, .Stdio] }]
+    // Nothing of our own: it lets `main` provide what the window package needs.
+    ffi: Ffi { symbols: [] }
+    deps: [Dep { name: "devtools", caps: [.Clock, .Env, .Fs, .Net, .Random, .Stdio], allow_ffi: true }]
 }

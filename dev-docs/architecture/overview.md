@@ -34,7 +34,7 @@ Start as one package. Split off a layer when a second program needs it alone, wh
 |---|---|---|
 | `resources` | Readers for the game's file formats. So far: RFF archives, ART tiles, palettes, shade tables, the blend table and maps | Nothing from the computer: bytes in, data out |
 | `render` | Draws a map as a picture of palette indexes. So far: walls, floors and ceilings | `resources`; nothing from the computer |
-| `devtools` | The [developer tools](../developer-tools.md): commands, their options and output | `resources`, `render`, `image`, files, the terminal |
+| `devtools` | The [developer tools](../developer-tools.md): commands, their options and output | `resources`, `render`, `image`, `bwl`, files, the terminal, the desktop |
 | `bloodbath` | The program. So far it only hands `dev` to the tools | Not restricted yet |
 
 `resources` is a package of its own so that tools can use it without the game, and so that `caps: []` keeps it from opening files. `render` is one so that the tools can draw without the game. `devtools` is one so that the tools stay apart from the game: none of the other packages may depend on the game, and the game names `devtools` in one place only, where it sees the word `dev`.

@@ -1,6 +1,6 @@
 # Dependencies
 
-## Blood only
+## Blood first
 
 Decided by the owner. Look in this order:
 
@@ -8,7 +8,7 @@ Decided by the owner. Look in this order:
 2. packages by others, written in Blood;
 3. our own Blood code.
 
-C code or a C library is the last resort, only when Blood truly cannot do the job. Show what was tried and get the owner's approval first. Calling the operating system from Blood is fine. Look inside a package before trusting the words "pure Blood".
+A package that brings some C code is fine if it helps; the owner decided this for `bwl`. Say so when proposing one, and ask before adding a C library such as SDL. Calling the operating system from Blood is fine. Look inside a package before trusting the words "pure Blood".
 
 ## Adding one
 
@@ -26,6 +26,13 @@ Pin Git dependencies to a tag or full commit. Commit `package.lock`. Record what
 ## In use
 
 * **`image`** (Blood's own, 0.1.0), in `devtools` only: writes PNG, which `std` cannot. MIT, which fits GPL-3.0-or-later. Written in Blood, without dependencies, C code or access to the computer (`caps: []`). Its version follows the compiler's, so it changes with it.
+
+* **`bwl`**, in `devtools` only: the window, keyboard and mouse on Wayland. MIT. We use its client window and nothing else of it.
+  * Written in Blood, apart from one C file of 587 lines that passes file descriptors to the desktop (`allow_ffi`). It does not use `libwayland`.
+  * Early: version 0.1.0 without a release tag, so it is pinned to the commit `c3d0e6f`. Large: 47,000 lines with its tests, most of them for writing a desktop.
+  * Blood checks a package as a whole, so it needs `caps` for the clock, environment, files, network (the socket), random numbers and terminal, although the window uses only the environment and the socket.
+  * Linux on x86-64 only. It brings Blood's own `xml` package.
+  * Its window cannot catch the mouse, go fullscreen or ask for a title bar.
 
 ## Upgrading one, or the compiler
 

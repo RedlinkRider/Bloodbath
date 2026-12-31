@@ -33,7 +33,7 @@ priv fn small_palette_archive() -> Vec<u8> {
 
 test "tile saves the right pixels in the right places" {
     for tiles in ["SHARE000.ART", "tiles003.art"] {
-        provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+        provide { std.sys.MemFs, std.sys.Stdio.Capture, PretendDesktop } {
             std.sys.Fs.make_dir_all("game")?
             std.sys.Fs.write("game/$tiles", small_tiles())?
             std.sys.Fs.write("game/blood.rff", small_palette_archive())?
@@ -50,14 +50,14 @@ test "tile saves the right pixels in the right places" {
 }
 
 /// What the tool says when it fails with status 1.
-priv fn complaint(args: [str]) -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.Stdio.CaptureControl } {
+priv fn complaint(args: [str]) -> str needs { std.sys.Fs, std.sys.Stdio, std.sys.Stdio.CaptureControl, Desktop } {
     std.sys.Stdio.Capture.clear_stderr()
     let status = run(args)
     if status == 1 { std.sys.Stdio.Capture.stderr_text() ?? "" } else { "status $status" }
 }
 
 test "tile says what is missing" {
-    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, PretendDesktop } {
         std.sys.Fs.make_dir_all("game")?
         assert complaint(["tile", "game", "5", "out.png"]).contains("no SHARE000.ART or TILES000.ART")
         std.sys.Fs.write("game/SHARE000.ART", small_tiles())?
@@ -68,7 +68,7 @@ test "tile says what is missing" {
 }
 
 test "tile never replaces a game file" {
-    provide { std.sys.MemFs, std.sys.Stdio.Capture } {
+    provide { std.sys.MemFs, std.sys.Stdio.Capture, PretendDesktop } {
         std.sys.Fs.make_dir_all("game")?
         std.sys.Fs.write("game/SHARE000.ART", small_tiles())?
         std.sys.Fs.write("game/BLOOD.RFF", small_palette_archive())?

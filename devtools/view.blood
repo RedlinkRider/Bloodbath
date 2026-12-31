@@ -26,10 +26,15 @@ priv fn view_size(options: ViewOptions) -> (u32, u32) fails { Failure } {
 }
 
 priv fn in_color(picture: render.Picture, palette: resources.palette.Palette) -> image.Image {
+    image.Image { w: picture.width, h: picture.height, pixels: colors_of(picture, palette) }
+}
+
+/// Red, green, blue and full opacity for each pixel.
+priv fn colors_of(picture: render.Picture, palette: resources.palette.Palette) -> Vec<u8> {
     let pixels = Vec.with_capacity<u8>(picture.pixels.len() * 4)
     for index in picture.pixels {
         let color = palette.color(index)
         pixels.push_bytes([color.red, color.green, color.blue, 255])
     }
-    image.Image { w: picture.width, h: picture.height, pixels }
+    pixels
 }
