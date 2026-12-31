@@ -166,6 +166,27 @@ priv fn pillar() -> resources.map.Map {
     map
 }
 
+/// The walls that a column's ray reached.
+priv fn steps_of(map: resources.map.Map, eye: Eye, column: u64) -> Vec<Step> {
+    let picture = draw_flat(map, eye, 400, 300)
+    let trail = draw_rooms(mut picture, map, Paint.new(), lens_for(eye, 400, 300))
+    assert trail.starts.len() == 401
+    trail.steps.view_of()[trail.starts[column]..trail.starts[column + 1]].to_vec()
+}
+
+test "notes what can be seen past each wall" {
+    let steps = steps_of(two_rooms(), looking(0.0), 200)
+    assert steps.len() == 2
+    // The opening from the test above, and then nothing.
+    assert steps[0].wall == 1 && steps[0].sector == 0 && steps[0].depth == 100.0
+    assert steps[0].open.top == 90 && steps[0].open.bottom == 210
+    assert steps[1].wall == 5 && steps[1].sector == 1 && (steps[1].depth - 200.0).abs() < 0.001
+    assert steps[1].open.top >= steps[1].open.bottom
+    // To the left a solid wall comes first.
+    let aside = steps_of(two_rooms(), looking(1536.0), 200)
+    assert aside.len() == 1 && aside[0].wall == 0
+}
+
 test "a loop inside a sector hides what is behind it" {
     let picture = draw_flat(pillar(), looking(0.0), 400, 300)
     assert at(picture, 200, 150) == 35

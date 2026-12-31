@@ -58,15 +58,43 @@ priv struct Lens {
 priv struct Gap { top: i64, bottom: i64 }
 
 /// Where a ray leaves a sector.
-priv struct Hit { wall: resources.map.Wall, end: resources.map.Wall, depth: f64, along: f64 }
+priv struct Hit { number: u32, wall: resources.map.Wall, end: resources.map.Wall, depth: f64, along: f64 }
+
+/// A wall that a ray reached, and what can be seen past it.
+@derive(Copy)
+priv struct Step {
+    /// The number of the wall.
+    wall: u32,
+    /// The number of the sector in front of the wall.
+    sector: u16,
+    depth: f64,
+    /// Empty behind a solid wall.
+    open: Gap,
+}
+
+/// The walls that each column's ray reached, from near to far. It says later what hides an object.
+priv struct Trail {
+    steps: Vec<Step>,
+    /// For each column the number of its first step, and at the end the number of all steps.
+    starts: Vec<u64>,
+}
 
 /// Draws the view. In a picture of 4 by 3 it spans 90 degrees sideways; a wider one shows more.
 pub fn draw(map: resources.map.Map, paint: Paint, eye: Eye, width: u32, height: u32) -> Picture
     requires width > 0 && height > 0
 {
+    let count = width.to_u64() * height.to_u64()
+    let pixels = Vec.with_capacity<u8>(count)
+    for _ in 0..count { pixels.push(0) }
+    let picture = Picture { width, height, pixels, holes: 0 }
+    draw_rooms(mut picture, map, paint, lens_for(eye, width, height))
+    picture
+}
+
+priv fn lens_for(eye: Eye, width: u32, height: u32) -> Lens {
     let turn = eye.angle * std.f64.PI / 1024.0
     let scale_x = height.to_f64() * 2.0 / 3.0
-    let lens = Lens {
+    Lens {
         eye,
         forward_x: turn.cos(),
         forward_y: turn.sin(),
@@ -75,16 +103,17 @@ pub fn draw(map: resources.map.Map, paint: Paint, eye: Eye, width: u32, height: 
         scale_x,
         scale_y: scale_x * STRETCH,
     }
-    let count = width.to_u64() * height.to_u64()
-    let pixels = Vec.with_capacity<u8>(count)
-    for _ in 0..count { pixels.push(0) }
-    let picture = Picture { width, height, pixels, holes: 0 }
-    for column in 0..width { draw_column(mut picture, map, paint, lens, column) }
-    picture
+}
+
+/// Draws everything that nothing can be seen through.
+priv fn draw_rooms(mut picture: Picture, map: resources.map.Map, paint: Paint, lens: Lens) -> Trail {
+    let trail = Trail { steps: [], starts: [0] }
+    for column in 0..picture.width { draw_column(mut picture, mut trail, map, paint, lens, column) }
+    trail
 }
 
 /// Follows one ray from sector to sector.
-priv fn draw_column(mut picture: Picture, map: resources.map.Map, paint: Paint, lens: Lens, column: u32) {
+priv fn draw_column(mut picture: Picture, mut trail: Trail, map: resources.map.Map, paint: Paint, lens: Lens, column: u32) {
     let aside = (column.to_f64() + COLUMN_MIDDLE - lens.middle_x) / lens.scale_x
     let ray = Ray {
         x: lens.eye.x,
@@ -102,10 +131,11 @@ priv fn draw_column(mut picture: Picture, map: resources.map.Map, paint: Paint, 
         let .Some(hit) = leave(ray, map, sector, depth) else { break }
         depth = hit.depth
         gap = draw_sector(mut picture, map, paint, lens, ray, column, gap, sector, hit)
-        if gap.top >= gap.bottom { return }
-        let .Some(next) = hit.wall.next_sector else { return }
+        trail.steps.push(Step { wall: hit.number, sector: here, depth, open: gap })
+        let .Some(next) = hit.wall.next_sector else { break }
         here = next
     }
+    trail.starts.push(trail.steps.len())
     if gap.top < gap.bottom { picture.holes += (gap.bottom - gap.top).to_u64() }
 }
 

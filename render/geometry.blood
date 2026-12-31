@@ -37,7 +37,7 @@ priv fn leave(r: Ray, map: resources.map.Map, sector: resources.map.Sector, from
         // Two walls that meet on the ray can differ by a rounding error.
         if depth < from - 0.001 || depth >= nearest { continue }
         nearest = depth
-        found = .Some(Hit { wall, end, depth: std.num.max(depth, from), along })
+        found = .Some(Hit { number: i.to_u32(), wall, end, depth: std.num.max(depth, from), along })
     }
     found
 }
