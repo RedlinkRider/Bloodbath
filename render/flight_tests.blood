@@ -1,0 +1,121 @@
+/// The rooms here are larger than those of `view_tests.blood`, as the eye keeps off their walls.
+namespace render
+
+/// Two rooms side by side, 2,000 units wide, joined over their whole shared wall at x = 1000. The
+/// floor of the second lies `step` higher.
+priv fn halls(step: i32) -> resources.map.Map {
+    let map = empty_map()
+    add_room(mut map, -1000, -1000, 1000, 1000, -20000, 20000)
+    add_room(mut map, 1000, -1000, 3000, 1000, -20000, 20000 - step)
+    join(mut map, 1, 7, 0, 1)
+    map
+}
+
+/// Whether two numbers are the same but for rounding.
+priv fn near(a: f64, b: f64) -> bool { (a - b).abs() < 0.001 }
+
+priv fn is_at(eye: Eye, x: f64, y: f64, sector: u16) -> bool { near(eye.x, x) && near(eye.y, y) && eye.sector == sector }
+
+test "an eye flies freely inside a room" {
+    let eye = moved(halls(0), looking(0.0), 100.0, -50.0, 300.0)
+    assert is_at(eye, 100.0, -50.0, 0) && near(eye.z, 300.0)
+}
+
+test "an eye stops before a wall and slides along it" {
+    let map = halls(0)
+    assert is_at(moved(map, looking(0.0), -5000.0, 0.0, 0.0), -952.0, 0.0, 0)
+    // It gets to the wall after 952 of 2,000 units, and then keeps moving to the side.
+    assert is_at(moved(map, looking(0.0), -2000.0, 500.0, 0.0), -952.0, 500.0, 0)
+    // Near the wall nothing is lost.
+    let eye = Eye { x: -952.0, ..looking(0.0) }
+    assert is_at(moved(map, eye, -100.0, 100.0, 0.0), -952.0, 100.0, 0)
+    // A move that ends short of the wall still keeps off it.
+    assert is_at(moved(map, looking(0.0), -980.0, 0.0, 0.0), -952.0, 0.0, 0)
+}
+
+test "an eye stops in a corner" {
+    assert is_at(moved(halls(0), looking(0.0), -5000.0, -7000.0, 0.0), -952.0, -952.0, 0)
+}
+
+test "an eye passes into the next sector" {
+    let map = halls(0)
+    assert is_at(moved(map, looking(0.0), 1500.0, 100.0, 0.0), 1500.0, 100.0, 1)
+    // As far as the end of the second room, and back again.
+    let far = moved(map, looking(0.0), 9000.0, 0.0, 0.0)
+    assert is_at(far, 2952.0, 0.0, 1)
+    assert is_at(moved(map, far, -2952.0, 0.0, 0.0), 0.0, 0.0, 0)
+}
+
+test "a portal does not keep the eye away" {
+    let near_it = moved(halls(0), looking(0.0), 990.0, 0.0, 0.0)
+    assert is_at(near_it, 990.0, 0.0, 0)
+    // Between the portal and a wall just behind it.
+    let map = empty_map()
+    add_room(mut map, -1000, -1000, 1000, 1000, -20000, 20000)
+    add_room(mut map, 1000, -1000, 1010, 1000, -20000, 20000)
+    join(mut map, 1, 7, 0, 1)
+    let squeezed = moved(map, looking(0.0), 5000.0, 0.0, 0.0)
+    assert is_at(squeezed, 1000.0, 0.0, 1)
+    assert is_at(moved(map, squeezed, -500.0, 0.0, 0.0), 500.0, 0.0, 0)
+}
+
+test "a small step lifts the eye, a high one is in the way" {
+    let low = Eye { z: 18000.0, ..looking(0.0) }
+    let up = moved(halls(5000), low, 1500.0, 0.0, 0.0)
+    assert is_at(up, 1500.0, 0.0, 1) && near(up.z, 15000.0 - 1024.0)
+    let before = moved(halls(12000), low, 1500.0, 200.0, 0.0)
+    // 952 of 1,500 units, then only sideways.
+    assert is_at(before, 952.0, 200.0, 0) && near(before.z, 18000.0)
+    // From high enough one flies over it.
+    assert is_at(moved(halls(12000), looking(0.0), 1500.0, 0.0, 0.0), 1500.0, 0.0, 1)
+}
+
+test "a closed door is a wall" {
+    let map = halls(0)
+    map.sectors[1].ceiling.z = 19000
+    let eye = Eye { z: 18000.0, ..looking(0.0) }
+    assert is_at(moved(map, eye, 1500.0, 0.0, 0.0), 952.0, 0.0, 0)
+}
+
+test "one move can climb several steps" {
+    let map = halls(5000)
+    add_room(mut map, 3000, -1000, 5000, 1000, -20000, 10000)
+    join(mut map, 5, 11, 1, 2)
+    let up = moved(map, Eye { z: 18000.0, ..looking(0.0) }, 4000.0, 0.0, 0.0)
+    assert is_at(up, 4000.0, 0.0, 2) && near(up.z, 10000.0 - 1024.0)
+}
+
+test "an eye keeps off floors and ceilings, also sloped ones" {
+    let map = halls(0)
+    assert near(moved(map, looking(0.0), 0.0, 0.0, 99999.0).z, 20000.0 - 1024.0)
+    assert near(moved(map, looking(0.0), 0.0, 0.0, -99999.0).z, -20000.0 + 1024.0)
+    // Lower than the eye likes to have it: the middle.
+    map.sectors[0].ceiling.z = 19000
+    assert near(moved(map, looking(0.0), 0.0, 0.0, 0.0).z, 19500.0)
+    map.sectors[0].ceiling.z = -20000
+    // The floor rises with the distance from the first wall, which is at y = -1000.
+    map.sectors[0].floor.flags = resources.map.Surface.SLOPED
+    map.sectors[0].floor.slope = -4096
+    let floor = height_at(map, map.sectors[0], map.sectors[0].floor, 0.0, 500.0)
+    let eye = moved(map, Eye { z: 18000.0, ..looking(0.0) }, 0.0, 500.0, 0.0)
+    assert floor < 18000.0 && near(eye.z, std.num.max(floor, -18976.0 + 1024.0) - 1024.0)
+}
+
+test "an eye that is nowhere stays there" {
+    let lost = Eye { sector: 77, ..looking(0.0) }
+    assert is_at(moved(halls(0), lost, 100.0, 100.0, 5.0), 0.0, 0.0, 77)
+    assert is_at(moved(empty_map(), looking(0.0), 100.0, 100.0, 0.0), 0.0, 0.0, 0)
+}
+
+test "no flight leaves the rooms" (seed: u64, mut t: std.Tape) {
+    let map = halls(5000)
+    let eye = looking(0.0)
+    for _ in 0..40 {
+        let by_x = t.pick(4001).to_f64() - 2000.0
+        let by_y = t.pick(4001).to_f64() - 2000.0
+        eye = moved(map, eye, by_x, by_y, t.pick(40001).to_f64() - 20000.0)
+        assert eye.x > -1000.0 && eye.x < 3000.0 && eye.y > -1000.0 && eye.y < 1000.0
+        assert eye.sector == (if eye.x > 1000.0 { 1u16 } else { 0 })
+        assert eye.z < (if eye.sector == 1 { 15000.0 } else { 20000.0 })
+    }
+}

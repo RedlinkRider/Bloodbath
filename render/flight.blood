@@ -1,0 +1,98 @@
+/// Moves an eye that flies through a map. It is for looking around, not for playing: players do not
+/// move like this.
+namespace render
+
+/// How near the eye comes to the wall that stops it, in map units. Beside a corner it can get nearer
+/// to the other wall, but never through.
+priv const WALL_GAP: f64 = 48.0
+
+/// How near it comes to floors and ceilings, in height units.
+priv const FLOOR_GAP: f64 = 1024.0
+
+/// How far the eye is raised or lowered to pass from one sector into the next, about half a player.
+/// So one can follow stairs without steering, but not fly over a crate from its foot.
+priv const CLIMB: f64 = 8192.0
+
+/// The eye after a move. It passes from sector to sector through portal walls, slides along what is
+/// in its way, and never leaves the map. Sprites and masked walls do not stop it.
+pub fn moved(map: resources.map.Map, eye: Eye, by_x: f64, by_y: f64, by_z: f64) -> Eye {
+    let now = eye
+    let left = (by_x, by_y)
+    // In a corner the second wall stops what is left after the first.
+    for _ in 0..3 {
+        if left.0 == 0.0 && left.1 == 0.0 { break }
+        left = travel(map, mut now, left.0, left.1)
+    }
+    if now.sector.to_u64() < map.sectors.len() {
+        now.z = between(space_at(map, map.sectors[now.sector.to_u64()], now.x, now.y), now.z + by_z)
+    }
+    now
+}
+
+/// Heights from the ceiling, which is the lower number, down to the floor.
+@derive(Copy)
+priv struct Space { ceiling: f64, floor: f64 }
+
+priv fn space_at(map: resources.map.Map, sector: resources.map.Sector, x: f64, y: f64) -> Space {
+    Space { ceiling: height_at(map, sector, sector.ceiling, x, y), floor: height_at(map, sector, sector.floor, x, y) }
+}
+
+/// The nearest height that keeps off floor and ceiling, or the middle where there is no room for that.
+priv fn between(space: Space, z: f64) -> f64 {
+    if space.floor - space.ceiling < 2.0 * FLOOR_GAP { return (space.ceiling + space.floor) / 2.0 }
+    std.num.clamp(z, space.ceiling + FLOOR_GAP, space.floor - FLOOR_GAP)
+}
+
+/// Moves the eye in a straight line until something is in the way. Returns the rest of the move,
+/// turned along that wall.
+priv fn travel(map: resources.map.Map, mut eye: Eye, by_x: f64, by_y: f64) -> (f64, f64) {
+    // At a depth of 1 the ray is where the move ends.
+    let ray = Ray { x: eye.x, y: eye.y, step_x: by_x, step_y: by_y }
+    let depth: f64 = 0.0
+    // As in `draw_column`, a line crosses each wall at most once.
+    for _ in 0..=map.walls.len() {
+        if eye.sector.to_u64() >= map.sectors.len() { break }
+        let .Some(hit) = leave(ray, map, map.sectors[eye.sector.to_u64()], depth) else { break }
+        if passage(map, eye, hit, ray) is .Some(next) {
+            if hit.depth >= 1.0 { return arrive(mut eye, ray, 1.0) }
+            depth = hit.depth
+            eye.sector = next.0
+            eye.z = next.1
+            continue
+        }
+        let along_x = hit.end.x.to_f64() - hit.wall.x.to_f64()
+        let along_y = hit.end.y.to_f64() - hit.wall.y.to_f64()
+        let length = (along_x * along_x + along_y * along_y).sqrt()
+        // How fast the ray nears the wall. Above 0, as it crosses it.
+        let nearing = (by_x * along_y - by_y * along_x).abs() / length
+        let stop = std.num.max(hit.depth - WALL_GAP / nearing, depth)
+        if stop >= 1.0 { return arrive(mut eye, ray, 1.0) }
+        let _ = arrive(mut eye, ray, stop)
+        let rest = (1.0 - stop) * (by_x * along_x + by_y * along_y) / (length * length)
+        return (rest * along_x, rest * along_y)
+    }
+    // Only a damaged map gets here. Where the ray last was is still in a sector.
+    arrive(mut eye, ray, depth)
+}
+
+/// Puts the eye on the ray. Nothing is left of the move.
+priv fn arrive(mut eye: Eye, ray: Ray, depth: f64) -> (f64, f64) {
+    eye.x = ray.x + ray.step_x * depth
+    eye.y = ray.y + ray.step_y * depth
+    (0.0, 0.0)
+}
+
+/// The sector behind a wall and the height of the eye in it, or `.None` if it does not fit through.
+priv fn passage(map: resources.map.Map, eye: Eye, hit: Hit, ray: Ray) -> Option<(u16, f64)> {
+    let .Some(number) = hit.wall.next_sector else { return .None }
+    let .Some(next) = next_sector(map, hit.wall) else { return .None }
+    let x = ray.x + ray.step_x * hit.depth
+    let y = ray.y + ray.step_y * hit.depth
+    let here = space_at(map, map.sectors[eye.sector.to_u64()], x, y)
+    let there = space_at(map, next, x, y)
+    let opening = Space { ceiling: std.num.max(here.ceiling, there.ceiling), floor: std.num.min(here.floor, there.floor) }
+    if opening.floor - opening.ceiling < 2.0 * FLOOR_GAP { return .None }
+    let z = between(opening, eye.z)
+    if (z - eye.z).abs() > CLIMB { return .None }
+    .Some((number, z))
+}

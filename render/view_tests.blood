@@ -286,6 +286,7 @@ test "survives damaged maps" (seed: u64, mut t: std.Tape) {
         }
     }
     let eye = Eye { sector: t.pick(3).to_u16(), ..looking(t.pick(2048).to_f64()) }
+    eye = moved(map, eye, t.pick(9999).to_f64() - 5000.0, t.pick(9999).to_f64() - 5000.0, 5000.0)
     let paint = Paint.new()
     for number in tiles_of(map) { paint.put_tile(number, numbered(3, 5)) }
     let picture = draw(map, paint, eye, 16, 9)
