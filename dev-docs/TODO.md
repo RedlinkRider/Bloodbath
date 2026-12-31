@@ -9,7 +9,7 @@ Keep near-term items concrete. Keep distant items coarse until their prerequisit
 Work through these in order. Expand a step only when it becomes active.
 
 - [ ] Draw the map in 3D and walk around in it. `bloodbath dev view` draws walls, masked walls, floors, ceilings, the sky and sprites.
-  - [ ] Draw sprites on walls and floors, and translucent things.
+  - [ ] Draw sprites that lie on floors, and translucent things.
   - [ ] Draw the rooms seen through links, water and mirrors. Player 1 starts E1M1 in a shaft that such a link leads out of.
   - [ ] Draw 3D models (voxels), such as weapons, keys and chairs. Their pictures stand in for them.
   - [ ] Walk around, once there is a window.

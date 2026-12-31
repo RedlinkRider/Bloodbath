@@ -1,0 +1,75 @@
+/// Sprites that hang like walls. `sprite_at` and `drawn` are in `sprite_tests.blood`.
+namespace render
+
+/// Looks back at an eye that looks along the x axis. A pixel covers 1.25 units: 5 columns at 50.
+priv fn hanging_at(x: i32, y: i32, sector: u16) -> resources.map.Sprite {
+    resources.map.Sprite {
+        angle: 1024, flags: resources.map.Sprite.CENTERED | resources.map.Sprite.ON_WALL, ..sprite_at(x, y, sector)
+    }
+}
+
+test "a hanging sprite is a quarter wider than a facing one" {
+    let picture = drawn(with_sprite(square(), hanging_at(50, 0, 0)))
+    // 40 columns and 46 rows around the middle.
+    assert at(picture, 180, 127) == 0x00 && at(picture, 219, 172) == 0x7b
+    assert at(picture, 179, 150) == 32 && at(picture, 220, 150) == 32
+    assert at(picture, 200, 126) == 32 && at(picture, 200, 173) == 32
+}
+
+test "a hanging sprite is seen at a slant" {
+    // It runs from depth 45 on the left to 55 on the right, at 45 degrees.
+    let sprite = resources.map.Sprite { angle: 768, x_repeat: 7, ..hanging_at(50, 0, 0) }
+    let picture = drawn(with_sprite(square(), sprite))
+    // The ends are 4.95 units before and beyond, and as much to the sides.
+    assert at(picture, 177, 150) == 32 && at(picture, 178, 150) == 0x06
+    assert at(picture, 217, 150) == 0x76 && at(picture, 218, 150) == 32
+    // The nearer end is higher: 6 units are 25.6 rows there, and 21 at the other end.
+    assert at(picture, 178, 123) == 32 && at(picture, 178, 124) == 0x00
+    assert at(picture, 217, 128) == 32 && at(picture, 217, 129) == 0x70
+}
+
+test "from behind, a hanging sprite is mirrored, or not there if it has one side" {
+    let sprite = resources.map.Sprite { angle: 0, ..hanging_at(50, 0, 0) }
+    assert at(drawn(with_sprite(square(), sprite)), 180, 127) == 0x70
+    sprite.flags |= resources.map.Sprite.ONE_SIDED
+    assert at(drawn(with_sprite(square(), sprite)), 180, 127) == 32
+    sprite.angle = 1024
+    assert at(drawn(with_sprite(square(), sprite)), 180, 127) == 0x00
+}
+
+test "flips turn the offsets of a hanging sprite" {
+    let sprite = resources.map.Sprite { x_offset: 1, y_offset: 2, ..hanging_at(50, 0, 0) }
+    // The place is 1 right of the middle and 2 below.
+    assert at(drawn(with_sprite(square(), sprite)), 200, 150) == 0x58
+    sprite.flags |= resources.map.Sprite.FLIP_X | resources.map.Sprite.FLIP_Y
+    // The place is the same corner between four pixels. Now the one before it lies to the lower right.
+    assert at(drawn(with_sprite(square(), sprite)), 200, 150) == 0x47
+}
+
+test "a sprite on a wall shows in the wall's sector only" {
+    let map = two_rooms()
+    // Exactly on the solid wall at the far end.
+    assert at(drawn(with_sprite(map, hanging_at(200, 0, 1))), 200, 150) == 0x46
+    // On the wall between the rooms, above the opening, where the first room is higher.
+    let above = resources.map.Sprite { z: -750, x_repeat: 40, ..hanging_at(100, 0, 0) }
+    assert at(drawn(with_sprite(map, above)), 200, 60) == 0x46
+    above.sector = .Some(1)
+    assert at(drawn(with_sprite(map, above)), 200, 60) == 32
+}
+
+test "a hanging sprite can stick through a wall" {
+    // It runs straight ahead from depth 90 to 110, 10 units to the right. The wall is at 100.
+    let sprite = resources.map.Sprite { angle: 512, x_repeat: 10, ..hanging_at(99, 10, 0) }
+    let picture = drawn(with_sprite(square(), sprite))
+    // Its near end is seen at column 222, the wall cuts it at 220.
+    assert at(picture, 221, 150) != 32 && at(picture, 219, 150) == 32
+}
+
+test "a sloped ceiling cuts a hanging sprite off as if it were level" {
+    let map = with_sprite(square(), resources.map.Sprite { y_repeat: 200, ..hanging_at(50, 0, 0) })
+    map.sectors[0].ceiling.z = -320
+    map.sectors[0].ceiling.flags = resources.map.Surface.SLOPED
+    assert at(drawn(map), 200, 72) == CEILING && at(drawn(map), 200, 73) == 0x45
+    map.sectors[0].ceiling.flags = resources.map.Surface.SKY
+    assert at(drawn(map), 200, 72) == 0x45
+}

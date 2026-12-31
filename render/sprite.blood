@@ -1,4 +1,4 @@
-/// Draws sprites that face the viewer. Placement as in `classicDrawSprite` and `viewProcessSprites`
+/// Draws sprites that face the viewer or hang on walls. Placement as in `classicDrawSprite` and `viewProcessSprites`
 /// of NBlood.
 namespace render
 
@@ -13,9 +13,7 @@ priv struct Thing {
     picture: u16,
     flip_x: bool,
     flip_y: bool,
-    /// Where the picture starts, in columns of the view, and how many of them a pixel covers.
-    left: f64,
-    columns_per_pixel: f64,
+    stance: Stance,
     /// The height of its upper edge, and how much of it a pixel covers.
     top: f64,
     z_per_pixel: f64,
@@ -25,6 +23,23 @@ priv struct Thing {
     sector: u16,
     shade: i8,
     palette: u8,
+}
+
+/// How a thing stands, and so where the columns of its picture are.
+@derive(Copy)
+priv enum Stance {
+    /// Where the picture starts, in columns of the view, and how many of them a pixel covers.
+    Facing { left: f64, columns_per_pixel: f64 },
+    /// The place in the plan where the picture starts, and the way from one pixel to the next.
+    Hanging { x: f64, y: f64, along_x: f64, along_y: f64 },
+}
+
+/// Where a column of the view meets a thing.
+@derive(Copy)
+priv struct Meeting {
+    /// The column of its picture.
+    across: u16,
+    depth: f64,
 }
 
 /// Facing sprites are narrower than the same picture on a wall. The original draws them with equal
@@ -44,9 +59,14 @@ priv fn find_things(map: resources.map.Map, paint: Paint, lens: Lens, trail: Tra
         let .Some(number) = sprite.sector else { continue }
         if number.to_u64() >= map.sectors.len() || !reached[number.to_u64()] { continue }
         if !sprite.is_seen() || sprite.x_repeat == 0 || sprite.y_repeat == 0 { continue }
-        // TODO: draw sprites that lie flat on walls and floors.
-        if sprite.has(resources.map.Sprite.ON_WALL) || sprite.has(resources.map.Sprite.ON_FLOOR) { continue }
-        if move facing_thing(map, paint, lens, sprite, number) is .Some(thing) { things.push(move thing) }
+        // TODO: draw sprites that lie flat on floors.
+        if sprite.has(resources.map.Sprite.ON_FLOOR) { continue }
+        let found = if sprite.has(resources.map.Sprite.ON_WALL) {
+            hanging_thing(map, paint, lens, sprite, number)
+        } else {
+            facing_thing(map, paint, lens, sprite, number)
+        }
+        if move found is .Some(thing) { things.push(move thing) }
     }
     things.sort_by({ a, b => order(a, b) })
     things
@@ -71,34 +91,78 @@ priv fn facing_thing(map: resources.map.Map, paint: Paint, lens: Lens, sprite: r
     let middle = lens.middle_x + side_of(lens, sprite.x, sprite.y) / depth * lens.scale_x
     let pixels_left = (tile.width / 2).to_i64() + if shown.flip_x { -x_offset } else { x_offset }
 
+    // QUIRK: only level ceilings and floors cut a facing sprite off.
+    let ceiling = if is_level(sector.ceiling) { sector.ceiling.z.to_f64() } else { -std.f64.INFINITY }
+    let floor = if is_level(sector.floor) { sector.floor.z.to_f64() } else { std.f64.INFINITY }
+    let stance = Stance.Facing { left: middle - pixels_left.to_f64() * columns_per_pixel, columns_per_pixel }
+    .Some(new_thing(lens, sprite, number, sector, tile, shown, stance, ceiling, floor))
+}
+
+/// A sprite that hangs like a wall. It runs from left to right for someone it looks at.
+priv fn hanging_thing(map: resources.map.Map, paint: Paint, lens: Lens, sprite: resources.map.Sprite, number: u16) -> Option<Thing> {
+    let turn = sprite.angle.to_f64() * std.f64.PI / 1024.0
+    let toward = (lens.eye.x - sprite.x.to_f64()) * turn.cos() + (lens.eye.y - sprite.y.to_f64()) * turn.sin()
+    if sprite.has(resources.map.Sprite.ONE_SIDED) && toward <= 0.0 { return .None }
+    let shown = shown_side(map, paint, lens.eye, sprite)
+    let .Some(tile) = tile_of(paint, shown.picture) else { return .None }
+    let sector = map.sectors[number.to_u64()]
+
+    let along_x = turn.sin() * sprite.x_repeat.to_f64() / 4.0
+    let along_y = -turn.cos() * sprite.x_repeat.to_f64() / 4.0
+    let x_offset = tile.x_offset().to_i64() + sprite.x_offset.to_i64()
+    let pixels_left = ((tile.width / 2).to_i64() + if shown.flip_x { -x_offset } else { x_offset }).to_f64()
+    // QUIRK: here also sloped ceilings and floors cut off, but as if they were level.
+    let ceiling = if sector.ceiling.has(resources.map.Surface.SKY) { -std.f64.INFINITY } else { sector.ceiling.z.to_f64() }
+    let floor = if sector.floor.has(resources.map.Surface.SKY) { std.f64.INFINITY } else { sector.floor.z.to_f64() }
+    let stance = Stance.Hanging {
+        x: sprite.x.to_f64() - along_x * pixels_left,
+        y: sprite.y.to_f64() - along_y * pixels_left,
+        along_x,
+        along_y,
+    }
+    .Some(new_thing(lens, sprite, number, sector, tile, shown, stance, ceiling, floor))
+}
+
+/// What facing and hanging sprites have in common.
+priv fn new_thing(
+    lens: Lens,
+    sprite: resources.map.Sprite,
+    number: u16,
+    sector: resources.map.Sector,
+    tile: resources.art.Tile,
+    shown: Side,
+    stance: Stance,
+    ceiling: f64,
+    floor: f64,
+) -> Thing {
     let z_per_pixel = sprite.y_repeat.to_f64() * 4.0
     let top = sprite.z.to_f64() - pixels_above(sprite, tile).to_f64() * z_per_pixel
     let half = tile.height.to_f64() * z_per_pixel / 2.0
-    .Some(Thing {
+    Thing {
         x: sprite.x,
         y: sprite.y,
-        depth,
+        depth: depth_of(lens, sprite.x, sprite.y),
         apart: std.num.max((top + half - lens.eye.z).abs() - half, 0.0),
         picture: shown.picture,
         flip_x: shown.flip_x,
         flip_y: sprite.has(resources.map.Sprite.FLIP_Y),
-        left: middle - pixels_left.to_f64() * columns_per_pixel,
-        columns_per_pixel,
+        stance,
         top,
         z_per_pixel,
-        // QUIRK: only level ceilings and floors cut a sprite off.
-        ceiling: if is_level(sector.ceiling) { sector.ceiling.z.to_f64() } else { -std.f64.INFINITY },
-        floor: if is_level(sector.floor) { sector.floor.z.to_f64() } else { std.f64.INFINITY },
+        ceiling,
+        floor,
         sector: number,
         shade: shade_in(sector, sprite.shade),
         palette: sprite.palette,
-    })
+    }
 }
 
 /// How many pixels of a sprite's picture lie above its place.
 priv fn pixels_above(sprite: resources.map.Sprite, tile: resources.art.Tile) -> i64 {
     let offset = tile.y_offset().to_i64() + sprite.y_offset.to_i64()
-    offset + (if sprite.has(resources.map.Sprite.CENTERED) { tile.height / 2 } else { tile.height }).to_i64()
+    // QUIRK: a flip turns the offset of a hanging sprite too, but not that of a facing one.
+    let turned = sprite.has(resources.map.Sprite.FLIP_Y) && sprite.has(resources.map.Sprite.ON_WALL)
+    (if turned { -offset } else { offset }) + (if sprite.has(resources.map.Sprite.CENTERED) { tile.height / 2 } else { tile.height }).to_i64()
 }
 
 priv fn is_level(surface: resources.map.Surface) -> bool {
@@ -113,14 +177,19 @@ priv fn shade_in(sector: resources.map.Sector, shade: i8) -> i8 {
 }
 
 /// The part of a column in which a thing can show: what the walls in front of it leave open.
-priv fn open_for(map: resources.map.Map, lens: Lens, thing: Thing, steps: [Step], height: u32) -> Gap {
+priv fn open_for(map: resources.map.Map, lens: Lens, thing: Thing, depth: f64, steps: [Step], height: u32) -> Gap {
     let gap = Gap { top: 0, bottom: height.to_i64() }
     for step in steps {
-        if hides(map, lens, step.wall, thing) { gap = step.open }
+        let hidden = if thing.stance is .Hanging { .. } {
+            hides_hanging(map, step, thing, depth)
+        } else {
+            hides(map, lens, step.wall, thing)
+        }
+        if hidden { gap = step.open }
     }
     Gap {
-        top: row_of(lens, thing.ceiling, thing.depth, gap.top, std.num.max(gap.top, gap.bottom)),
-        bottom: row_of(lens, thing.floor, thing.depth, gap.top, std.num.max(gap.top, gap.bottom)),
+        top: row_of(lens, thing.ceiling, depth, gap.top, std.num.max(gap.top, gap.bottom)),
+        bottom: row_of(lens, thing.floor, depth, gap.top, std.num.max(gap.top, gap.bottom)),
     }
 }
 
@@ -134,6 +203,15 @@ priv fn hides(map: resources.map.Map, lens: Lens, number: u32, thing: Thing) -> 
     let beyond_end = thing.depth > depths.1
     if beyond_start && beyond_end { return true }
     (beyond_start || beyond_end) && beside(wall, end, thing) < 0.0
+}
+
+/// Whether a wall is in front of a hanging thing, which is at `depth` in this column. If it hangs
+/// exactly on the wall, its sector says on which side.
+priv fn hides_hanging(map: resources.map.Map, step: Step, thing: Thing, depth: f64) -> bool {
+    let wall = map.walls[step.wall.to_u64()]
+    let .Some(end) = map.wall_end(wall) else { return false }
+    if beside(wall, end, thing) == 0.0 { return wall.next_sector == .Some(thing.sector) }
+    depth > step.depth
 }
 
 /// On which side of a wall a thing is: above 0 in the wall's own sector, below 0 behind the wall.
@@ -162,29 +240,41 @@ priv fn visible_depths(lens: Lens, wall: resources.map.Wall, end: resources.map.
     (start_depth + from * (end_depth - start_depth), start_depth + to * (end_depth - start_depth))
 }
 
-/// Which column of a thing's picture a column of the view shows. It may lie outside.
-priv fn column_on(thing: Thing, column: u32) -> f64 {
-    ((column.to_f64() + COLUMN_MIDDLE - thing.left) / thing.columns_per_pixel).floor()
+/// Where a column of the view meets a thing, or `.None` if it passes beside it.
+priv fn meet(lens: Lens, paint: Paint, thing: Thing, column: u32) -> Option<Meeting> {
+    let .Some(tile) = tile_of(paint, thing.picture) else { return .None }
+    let depth = thing.depth
+    let across: f64 = 0.0
+    match thing.stance {
+        .Facing { left, columns_per_pixel } => {
+            across = ((column.to_f64() + COLUMN_MIDDLE - left) / columns_per_pixel).floor()
+        },
+        .Hanging { x, y, along_x, along_y } => {
+            let ray = ray_of(lens, column)
+            let slant = ray.step_x * along_y - ray.step_y * along_x
+            if slant == 0.0 { return .None }
+            depth = ((x - ray.x) * along_y - (y - ray.y) * along_x) / slant
+            across = (((x - ray.x) * ray.step_y - (y - ray.y) * ray.step_x) / slant).floor()
+            if depth <= 0.0 { return .None }
+        },
+    }
+    if across < 0.0 || across >= tile.width.to_f64() { return .None }
+    .Some(Meeting { across: across.to_u16(), depth })
 }
 
-priv fn covers(paint: Paint, thing: Thing, column: u32) -> bool {
-    let .Some(tile) = tile_of(paint, thing.picture) else { return false }
-    let across = column_on(thing, column)
-    across >= 0.0 && across < tile.width.to_f64()
-}
-
-/// Draws a thing in one of the columns it covers.
+/// Draws a thing in one of the columns that meet it.
 priv fn draw_thing(mut picture: Picture, map: resources.map.Map, paint: Paint, lens: Lens, column: u32, thing: Thing, steps: [Step]) {
+    let .Some(meeting) = meet(lens, paint, thing, column) else { return }
     let .Some(tile) = tile_of(paint, thing.picture) else { return }
-    let across = column_on(thing, column)
-    let gap = open_for(map, lens, thing, steps, picture.height)
+    let depth = meeting.depth
+    let gap = open_for(map, lens, thing, depth, steps, picture.height)
     let bottom = thing.top + tile.height.to_f64() * thing.z_per_pixel
-    let row = row_of(lens, thing.top, thing.depth, gap.top, std.num.max(gap.top, gap.bottom))
-    let end = row_of(lens, bottom, thing.depth, row, std.num.max(row, gap.bottom))
-    let x = if thing.flip_x { tile.width - 1 - across.to_u16() } else { across.to_u16() }
-    let step = step_at(map, map.sectors[thing.sector.to_u64()], thing.shade, thing.depth)
+    let row = row_of(lens, thing.top, depth, gap.top, std.num.max(gap.top, gap.bottom))
+    let end = row_of(lens, bottom, depth, row, std.num.max(row, gap.bottom))
+    let x = if thing.flip_x { tile.width - 1 - meeting.across } else { meeting.across }
+    let step = step_at(map, map.sectors[thing.sector.to_u64()], thing.shade, depth)
     while row < end {
-        let down = ((height_of_row(lens, row, thing.depth) - thing.top) / thing.z_per_pixel).floor()
+        let down = ((height_of_row(lens, row, depth) - thing.top) / thing.z_per_pixel).floor()
         let y = std.num.clamp(down, 0.0, (tile.height - 1).to_f64()).to_u16()
         let color = tile.color_at(x, if thing.flip_y { tile.height - 1 - y } else { y })
         if color != SEE_THROUGH {

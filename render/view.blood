@@ -124,7 +124,7 @@ priv fn draw_things(mut picture: Picture, trail: Trail, map: resources.map.Map, 
         // The numbers of the things in this column that are not drawn yet.
         let waiting: Vec<u64> = []
         for number in 0..things.len() {
-            if covers(paint, things[number], column) { waiting.push(number) }
+            if meet(lens, paint, things[number], column) is .Some(_) { waiting.push(number) }
         }
         let i = steps.len()
         while i > 0 {
