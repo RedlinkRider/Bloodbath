@@ -5,6 +5,8 @@ namespace render
 @derive(Copy)
 priv struct WallLook {
     picture: u16,
+    /// Whether one can see through where the picture has the color `SEE_THROUGH`.
+    has_holes: bool,
     /// The height where the top of the picture lies.
     z: f64,
     /// Where along the wall, in pixels of the picture before it repeats.
@@ -34,6 +36,7 @@ priv fn wall_look(map: resources.map.Map, sector: resources.map.Sector, behind: 
     let covered = part is .Whole && behind is .Some(_)
     WallLook {
         picture: if covered { wall.cover_picture } else { source.picture },
+        has_holes: false,
         z: z.to_f64(),
         x: pixel_along(wall, hit.along) + source.x_offset.to_i64(),
         y_repeat: wall.y_repeat,
@@ -76,15 +79,20 @@ priv fn fill_wall(
     sector: resources.map.Sector,
     look: WallLook,
 ) {
-    let .Some(tile) = tile_of(paint, look.picture) else { return fill(mut picture, column, from, to, flat_color(look.picture)) }
+    let .Some(tile) = tile_of(paint, look.picture) else {
+        if look.has_holes { return }
+        return fill(mut picture, column, from, to, flat_color(look.picture))
+    }
     let x = look.x.rem_floor(tile.width.to_i64()).to_u16()
     let step = step_at(map, sector, look.shade, depth)
     let rows = repeat_rows(tile)
     let row = from
     while row < to {
         let y = look.row_at(height_of_row(lens, row, depth), rows)
-        picture.pixels[row.to_u64() * picture.width.to_u64() + column.to_u64()] =
-            shaded(paint, look.palette, step, color_upright(tile, x, y))
+        let color = color_upright(tile, x, y)
+        if !look.has_holes || color != SEE_THROUGH {
+            picture.pixels[row.to_u64() * picture.width.to_u64() + column.to_u64()] = shaded(paint, look.palette, step, color)
+        }
         row += 1
     }
 }

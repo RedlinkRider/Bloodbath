@@ -1,0 +1,81 @@
+/// The maps and pictures here are made up.
+namespace render
+
+/// Two rooms with a fence in the opening between them: tile 200, 8 columns and 16 rows, whose first
+/// two columns are open. One column covers 25 units, one row 8 units, as in `one_wall`.
+priv fn fenced(flags: u16) -> resources.map.Map {
+    let map = two_rooms()
+    map.walls[1] = resources.map.Wall {
+        x_repeat: 1, y_repeat: 16, flags: flags | resources.map.Wall.MASKED, ..map.walls[1]
+    }
+    map
+}
+
+priv fn fence() -> Paint {
+    let paint = Paint.new()
+    let tile = numbered(8, 16)
+    for i in 0u64..32 { tile.pixels[i] = SEE_THROUGH }
+    paint.put_tile(200, move tile)
+    paint
+}
+
+test "a masked wall covers the opening but not its holes" {
+    let picture = draw(fenced(0), fence(), looking(0.0), 400, 300)
+    // The opening is 60 rows up and down from the middle. A row of the fence is 15.36 rows high.
+    assert at(picture, 110, 89) == 32 && at(picture, 110, 90) == 0x20
+    assert at(picture, 110, 150) == 0x23 && at(picture, 110, 209) == 0x27
+    assert at(picture, 110, 210) == 32
+    assert at(picture, 160, 90) == 0x30
+    // Through the holes one sees the second room and its top wall.
+    assert at(picture, 90, 150) == 35
+    assert at(picture, 90, 90) == CEILING
+    assert picture.holes == 0
+}
+
+test "a masked wall can hang from the floor" {
+    // 7.8 rows of the fence fit, and the last lies on the floor.
+    let picture = draw(fenced(resources.map.Wall.ALIGN_BOTTOM), fence(), looking(0.0), 400, 300)
+    assert at(picture, 110, 209) == 0x2f && at(picture, 110, 90) == 0x28
+}
+
+test "a masked wall ends at the lower ceiling, even under a sky" {
+    let map = fenced(0)
+    for i in 0u64..2 { map.sectors[i].ceiling.flags = resources.map.Surface.SKY }
+    let picture = draw(map, fence(), looking(0.0), 400, 300)
+    assert at(picture, 110, 89) == CEILING && at(picture, 110, 90) == 0x20
+}
+
+test "what is nearer hides a masked wall" {
+    // From the second room one looks through the opening at a fence that is behind the first room.
+    let map = two_rooms()
+    add_room(mut map, -200, -100, -100, 100, -1000, 1000)
+    join(mut map, 3, 9, 0, 2)
+    map.walls[3] = resources.map.Wall { x_repeat: 1, y_repeat: 16, flags: resources.map.Wall.MASKED, ..map.walls[3] }
+    let eye = Eye { x: 150.0, sector: 1, ..looking(1024.0) }
+    let picture = draw(map, fence(), eye, 400, 300)
+    // The opening is 50 units away and shows 120 rows up and down, the fence 250 units away 48.
+    assert at(picture, 200, 101) == CEILING && at(picture, 200, 102) == 0x40
+    // A low opening, 5 units above the eye, leaves only 19 rows above the middle.
+    map.sectors[1].ceiling.z = -80
+    let low = draw(map, fence(), eye, 400, 300)
+    assert at(low, 200, 130) == CEILING && at(low, 200, 131) >= 0x40
+    // A nearer solid wall leaves nothing of it.
+    map.walls[7].next_sector = .None
+    assert at(draw(map, fence(), eye, 400, 300), 200, 150) == 38
+}
+
+test "a wall without `MASKED` has no holes" {
+    let map = one_wall(0, 0, 0)
+    let paint = Paint.new()
+    paint.put_tile(31, resources.art.Tile { width: 1, height: 1, animation: 0, pixels: [SEE_THROUGH] })
+    assert at(draw(map, paint, looking(0.0), 400, 300), 200, 150) == SEE_THROUGH
+}
+
+test "a masked wall without a picture shows nothing" {
+    assert at(draw_flat(fenced(0), looking(0.0), 400, 300), 110, 150) == 36
+}
+
+test "lists the tiles of masked walls" {
+    let numbers = tiles_of(fenced(0))
+    assert numbers[numbers.len() - 1] == 200
+}

@@ -5,6 +5,9 @@ namespace render
 /// without any, colors stay as they are.
 pub struct Paint { priv tiles: Vec<Option<resources.art.Tile>>, priv tables: Vec<Option<resources.shade.Table>> }
 
+/// The color that means nothing is there, in pictures of sprites and masked walls.
+priv const SEE_THROUGH: u8 = 255
+
 pub fn Paint.new() -> Paint { Paint { tiles: [], tables: [] } }
 
 pub fn Paint.put_tile(mut p: Paint, number: u16, move tile: resources.art.Tile) {
@@ -72,7 +75,7 @@ pub fn tiles_of(map: resources.map.Map) -> Vec<u16> {
     }
     for wall in map.walls {
         numbers.push(wall.picture)
-        if wall.has(resources.map.Wall.ONE_WAY) { numbers.push(wall.cover_picture) }
+        if wall.has(resources.map.Wall.ONE_WAY) || wall.has(resources.map.Wall.MASKED) { numbers.push(wall.cover_picture) }
     }
     numbers.sort()
     numbers.dedup()

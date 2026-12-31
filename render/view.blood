@@ -68,6 +68,8 @@ priv struct Step {
     /// The number of the sector in front of the wall.
     sector: u16,
     depth: f64,
+    /// Where the ray meets the wall, as a share of its length.
+    along: f64,
     /// Empty behind a solid wall.
     open: Gap,
 }
@@ -87,7 +89,9 @@ pub fn draw(map: resources.map.Map, paint: Paint, eye: Eye, width: u32, height: 
     let pixels = Vec.with_capacity<u8>(count)
     for _ in 0..count { pixels.push(0) }
     let picture = Picture { width, height, pixels, holes: 0 }
-    draw_rooms(mut picture, map, paint, lens_for(eye, width, height))
+    let lens = lens_for(eye, width, height)
+    let trail = draw_rooms(mut picture, map, paint, lens)
+    draw_things(mut picture, trail, map, paint, lens)
     picture
 }
 
@@ -112,15 +116,19 @@ priv fn draw_rooms(mut picture: Picture, map: resources.map.Map, paint: Paint, l
     trail
 }
 
-/// Follows one ray from sector to sector.
-priv fn draw_column(mut picture: Picture, mut trail: Trail, map: resources.map.Map, paint: Paint, lens: Lens, column: u32) {
+priv fn ray_of(lens: Lens, column: u32) -> Ray {
     let aside = (column.to_f64() + COLUMN_MIDDLE - lens.middle_x) / lens.scale_x
-    let ray = Ray {
+    Ray {
         x: lens.eye.x,
         y: lens.eye.y,
         step_x: lens.forward_x - aside * lens.forward_y,
         step_y: lens.forward_y + aside * lens.forward_x,
     }
+}
+
+/// Follows one ray from sector to sector.
+priv fn draw_column(mut picture: Picture, mut trail: Trail, map: resources.map.Map, paint: Paint, lens: Lens, column: u32) {
+    let ray = ray_of(lens, column)
     let gap = Gap { top: 0, bottom: picture.height.to_i64() }
     let here = lens.eye.sector
     let depth: f64 = 0.0
@@ -131,7 +139,7 @@ priv fn draw_column(mut picture: Picture, mut trail: Trail, map: resources.map.M
         let .Some(hit) = leave(ray, map, sector, depth) else { break }
         depth = hit.depth
         gap = draw_sector(mut picture, map, paint, lens, ray, column, gap, sector, hit)
-        trail.steps.push(Step { wall: hit.number, sector: here, depth, open: gap })
+        trail.steps.push(Step { wall: hit.number, sector: here, depth, along: hit.along, open: gap })
         let .Some(next) = hit.wall.next_sector else { break }
         here = next
     }
@@ -160,8 +168,8 @@ priv fn draw_sector(
     let x = ray.x + ray.step_x * hit.depth
     let y = ray.y + ray.step_y * hit.depth
     // Rows where the ceiling ends and the floor starts, kept inside the gap and in this order.
-    let ceiling = lens.row(height_at(map, sector, sector.ceiling, x, y), hit.depth, gap.top, gap.bottom)
-    let floor = lens.row(height_at(map, sector, sector.floor, x, y), hit.depth, ceiling, gap.bottom)
+    let ceiling = row_of(lens, height_at(map, sector, sector.ceiling, x, y), hit.depth, gap.top, gap.bottom)
+    let floor = row_of(lens, height_at(map, sector, sector.floor, x, y), hit.depth, ceiling, gap.bottom)
     let behind = next_sector(map, hit.wall)
 
     let through = if hit.wall.has(resources.map.Wall.ONE_WAY) { Option<resources.map.Sector>.None } else { behind }
@@ -173,8 +181,8 @@ priv fn draw_sector(
         return Gap { top: gap.bottom, bottom: gap.bottom }
     }
     let open = Gap {
-        top: lens.row(height_at(map, next, next.ceiling, x, y), hit.depth, ceiling, floor),
-        bottom: lens.row(height_at(map, next, next.floor, x, y), hit.depth, ceiling, floor),
+        top: row_of(lens, height_at(map, next, next.ceiling, x, y), hit.depth, ceiling, floor),
+        bottom: row_of(lens, height_at(map, next, next.floor, x, y), hit.depth, ceiling, floor),
     }
     // Between two skies there is no edge: the next sector draws its own sky in the whole gap.
     if sector.ceiling.has(resources.map.Surface.SKY) && next.ceiling.has(resources.map.Surface.SKY) {
@@ -196,7 +204,7 @@ priv fn draw_sector(
 }
 
 /// The first row whose middle is not above height `z` at this depth, kept between `least` and `most`.
-priv fn Lens.row(l: Lens, z: f64, depth: f64, least: i64, most: i64) -> i64 {
+priv fn row_of(l: Lens, z: f64, depth: f64, least: i64, most: i64) -> i64 {
     // The eye may touch a wall. Dividing by 0 would lose the sign.
     let row = l.horizon_y + l.scale_y * (z - l.eye.z) / Z_PER_UNIT / std.num.max(depth, 0.001)
     // Compared before converting, as the row can be far beyond any whole number.

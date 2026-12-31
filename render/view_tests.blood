@@ -253,8 +253,14 @@ test "survives damaged maps" (seed: u64, mut t: std.Tape) {
         let far = if t.pick(2) == 0 { std.i32.MIN } else { std.i32.MAX }
         match t.pick(9) {
             0 => { map.walls[wall].next_in_loop = number },
-            1 => { map.walls[wall].next_sector = .Some(number % 4) },
-            2 => { map.walls[wall].next_sector = .None },
+            1 => {
+                map.walls[wall].next_sector = .Some(number % 4)
+                map.walls[wall].flags = resources.map.Wall.MASKED
+            },
+            2 => {
+                map.walls[wall].next_sector = .None
+                map.walls[wall].flags = resources.map.Wall.MASKED
+            },
             3 => { map.walls[wall].x = far },
             4 => { map.walls[wall].y = map.walls[t.pick(map.walls.len())].y },
             5 => { map.sectors[sector].first_wall = number },
