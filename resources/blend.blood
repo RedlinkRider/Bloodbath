@@ -1,0 +1,19 @@
+/// Reads the TLU table, which mixes two colors for things one can see through. As in
+/// `scrLoadPalette` of NBlood.
+namespace resources.blend
+
+/// The entry does not hold 256 times 256 bytes.
+@derive(Eq, Show, Copy)
+pub struct WrongSize { pub size: u64 }
+
+pub fn WrongSize.message(e: WrongSize) -> str { "damaged: a blend table has 65536 bytes, not ${e.size}" }
+
+/// Which color comes out of each two. The first counts for about two thirds, so order matters.
+pub struct Table { priv bytes: Vec<u8> }
+
+pub fn Table.from_vec(move bytes: Vec<u8>) -> Table fails { WrongSize } {
+    if bytes.len() != 65536 { fail WrongSize { size: bytes.len() } }
+    Table { bytes }
+}
+
+pub fn Table.mix(t: Table, first: u8, second: u8) -> u8 { t.bytes[first.to_u64() * 256 + second.to_u64()] }

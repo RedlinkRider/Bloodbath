@@ -23,6 +23,7 @@ priv struct Thing {
     sector: u16,
     shade: i8,
     palette: u8,
+    opacity: Opacity,
 }
 
 /// How a thing stands, and so where the columns of its picture are.
@@ -156,6 +157,7 @@ priv fn new_thing(
         sector: number,
         shade: shade_in(sector, sprite.shade),
         palette: sprite.palette,
+        opacity: opacity_of(sprite.has(resources.map.Sprite.TRANSLUCENT), sprite.has(resources.map.Sprite.DENSE)),
     }
 }
 
@@ -289,7 +291,7 @@ priv fn draw_thing(mut picture: Picture, map: resources.map.Map, paint: Paint, l
         let y = std.num.clamp(down, 0.0, (tile.height - 1).to_f64()).to_u16()
         let color = tile.color_at(x, if thing.flip_y { tile.height - 1 - y } else { y })
         if color != SEE_THROUGH {
-            picture.pixels[row.to_u64() * picture.width.to_u64() + column.to_u64()] = shaded(paint, thing.palette, step, color)
+            put(mut picture, paint, column, row, shaded(paint, thing.palette, step, color), thing.opacity)
         }
         row += 1
     }

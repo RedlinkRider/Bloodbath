@@ -17,6 +17,7 @@ priv struct WallLook {
     flip_y: bool,
     shade: i8,
     palette: u8,
+    opacity: Opacity,
 }
 
 /// Which stretch of the wall is drawn.
@@ -44,6 +45,7 @@ priv fn wall_look(map: resources.map.Map, sector: resources.map.Sector, behind: 
         flip_y: source.has(resources.map.Wall.FLIP_Y),
         shade: source.shade,
         palette: source.palette,
+        opacity: .Full,
     }
 }
 
@@ -91,7 +93,7 @@ priv fn fill_wall(
         let y = look.row_at(height_of_row(lens, row, depth), rows)
         let color = color_upright(tile, x, y)
         if !look.has_holes || color != SEE_THROUGH {
-            picture.pixels[row.to_u64() * picture.width.to_u64() + column.to_u64()] = shaded(paint, look.palette, step, color)
+            put(mut picture, paint, column, row, shaded(paint, look.palette, step, color), look.opacity)
         }
         row += 1
     }

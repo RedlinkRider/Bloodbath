@@ -151,7 +151,11 @@ pub const Wall.FLIP_X: u16 = 8
 pub const Wall.MASKED: u16 = 16
 /// The cover picture hides the opening from this side.
 pub const Wall.ONE_WAY: u16 = 32
+/// What is behind the cover picture shines through and counts for more than the picture, unless
+/// `DENSE` is set too.
+pub const Wall.TRANSLUCENT: u16 = 128
 pub const Wall.FLIP_Y: u16 = 256
+pub const Wall.DENSE: u16 = 512
 
 pub fn Wall.has(w: Wall, flag: u16) -> bool { w.flags & flag != 0 }
 
@@ -183,6 +187,8 @@ pub struct Sprite {
     pub extra: Option<SpriteExtra>,
 }
 
+/// What is behind it shines through and counts for more than the sprite, unless `DENSE` is set too.
+pub const Sprite.TRANSLUCENT: u16 = 2
 pub const Sprite.FLIP_X: u16 = 4
 pub const Sprite.FLIP_Y: u16 = 8
 /// Hangs flat like a wall, at right angles to its direction. Without this and `ON_FLOOR` it always
@@ -194,6 +200,7 @@ pub const Sprite.ON_FLOOR: u16 = 32
 pub const Sprite.ONE_SIDED: u16 = 64
 /// Its height is that of its middle, not of its lower edge.
 pub const Sprite.CENTERED: u16 = 128
+pub const Sprite.DENSE: u16 = 512
 pub const Sprite.INVISIBLE: u16 = 0x8000
 
 pub fn Sprite.has(s: Sprite, flag: u16) -> bool { s.flags & flag != 0 }

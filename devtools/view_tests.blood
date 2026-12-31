@@ -35,6 +35,10 @@ priv fn room_archive(objects: [Object], data1: Option<u16>) -> Vec<u8> {
     let table: Vec<u8> = []
     for i in 0u64..64 * 256 { table.push((i % 256).to_u8()) }
     for name in resources.shade.NAMES { parts.push(Part { label: "PLU$name", content: table.clone() }) }
+    // A blend table where the first color wins.
+    let blend: Vec<u8> = []
+    for i in 0u64..65536 { blend.push((i / 256).to_u8()) }
+    parts.push(Part { label: "TLUTRANS", content: blend })
     build_archive(parts)
 }
 

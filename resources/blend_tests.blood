@@ -1,0 +1,19 @@
+namespace resources.blend
+
+test "mixes two colors, in their order" {
+    let bytes: Vec<u8> = []
+    for first in 0u64..256 {
+        for second in 0u64..256 { bytes.push(((first * 2 + second) / 3).to_u8()) }
+    }
+    let table = Table.from_vec(bytes)?
+    assert table.mix(90, 30) == 70 && table.mix(30, 90) == 50
+    assert table.mix(0, 0) == 0 && table.mix(255, 255) == 255
+}
+
+test "refuses a table of another size" {
+    for size in [0u64, 256, 65535, 65537] {
+        let bytes: Vec<u8> = []
+        for _ in 0..size { bytes.push(0) }
+        assert (try Table.from_vec(bytes)) is .Err(WrongSize { .. })
+    }
+}

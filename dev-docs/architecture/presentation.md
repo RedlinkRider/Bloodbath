@@ -63,6 +63,10 @@ Many things have a picture for each of eight sides, or for five of them, whose m
 
 While the rooms are drawn, each column notes the walls its ray reached and which rows stay open past each. Afterwards the covers of masked walls are drawn from far to near, each within the rows left open there. Pixels of color 255 are left out. Reference: `renderDrawMaskedWall` in NBlood.
 
+### Translucent things
+
+A translucent sprite or masked wall is mixed with what is already drawn behind it, through the game's blend table, after darkening. A flag chooses which of the two counts for two thirds. This is one more reason to draw from far to near. Reference: `tvlineasm1` in NBlood.
+
 ### Sky
 
 A surface that shows the sky has no height: its pictures lie side by side around the viewer, once around the horizon, and only the viewing angle counts. One row of the picture is one of 200 rows of the view, and the middle of the picture lies on the horizon. The map chooses between columns spread evenly and columns in their true direction. Between two sectors that both show the sky no edge is drawn. Reference: `parascan` in NBlood.
@@ -78,7 +82,7 @@ Each color goes through a shade table of 64 steps, from bright to black. A surfa
 * Follow the drawn heights and positions, not the stored ones. An opening door must not show its room a frame late.
 * Only fully opaque surfaces hide others. Masked walls, translucent surfaces and sky do not.
 * Keep tiles as palette indexes and shade through the game's lookup tables, so light and color match. Consider true color as an addition.
-* Record how slopes, voxels, shading, translucency and mirrors are drawn as each is built, with the alternatives considered.
+* Record how slopes, voxels and mirrors are drawn as each is built, with the alternatives considered.
 
 ## Screens
 

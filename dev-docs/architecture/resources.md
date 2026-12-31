@@ -1,6 +1,6 @@
 # Resources
 
-Status: the readers for RFF archives, ART files, palettes, shade tables and version 6 maps exist, in the `resources` package. The rest is design direction.
+Status: the readers for RFF archives, ART files, palettes, shade tables, the blend table and version 6 maps exist, in the `resources` package. The rest is design direction.
 
 ## Decision
 
@@ -30,6 +30,8 @@ An ART file starts with version 1, a number of tiles that cannot be trusted, and
 A palette is a PAL entry of 768 bytes: red, green and blue for each of 256 colors, from 0 to 255. The game's main palette is `BLOOD.PAL` in `BLOOD.RFF`. Color 255 means see-through in pictures with holes, and black elsewhere. Reference: `scrLoadPalette` in NBlood.
 
 A shade table is a PLU entry of 64 rows with 256 colors each: which color stands for which, from step 0 to the darkest. The game has 15, from `NORMAL.PLU` to `P4.PLU`. Reference: `scrLoadPLUs` in NBlood.
+
+The blend table is the entry `TRANS.TLU` of 256 rows with 256 colors each: which color comes out where two mix. The one that gives the row counts for about two thirds. Reference: `scrLoadPalette` in NBlood.
 
 A map is a MAP entry. It starts with the signature `BLM` and byte 0x1A and a version, then a header, the sky tiles, and all sectors, walls and sprites. If a sector, wall or sprite has extra data, that follows it directly. The header also says how the sky is bent, and the sky tiles say which pictures make it up, once around the horizon, each counted from the tile of the surface that shows the sky. All shareware maps use 16 in rising order. The last four bytes are a checksum (CRC-32) of everything before them, and the original refuses a map whose checksum is wrong. The shareware maps are version 6.3. Version 7 maps are also scrambled; the reader refuses them for now. The header holds a starting place, but it counts only for a player without a start marker (sprite type 1). All shareware maps have eight markers, and the place in the header lies elsewhere. The first number in a marker's extra data (`data1`) is the player, counted from 0. A sprite's extra data also says at which of the five difficulties, and in which kinds of game, it is absent. References: `dbLoadMap` and `warpInit` in NBlood.
 

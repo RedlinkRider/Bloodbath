@@ -33,6 +33,7 @@ priv fn draw_mask(mut picture: Picture, map: resources.map.Map, paint: Paint, le
         flip_y: wall.has(resources.map.Wall.FLIP_Y),
         shade: wall.shade,
         palette: wall.palette,
+        opacity: opacity_of(wall.has(resources.map.Wall.TRANSLUCENT), wall.has(resources.map.Wall.DENSE)),
     }
     fill_wall(mut picture, map, paint, lens, column, step.depth, top, bottom, sector, look)
 }

@@ -53,6 +53,7 @@ Names in code font are identifiers in NBlood, given as a reference.
 * **Tile.** One picture, known by its number (`picnum`).
 * **PAL.** A palette of 256 colors.
 * **PLU.** A table that maps palette colors for each shade, for darkness and recoloring.
+* **TLU.** The blend table: which color comes out where one shines through another. The first of the two counts for more.
 * **CLU.** A table that maps values to palette colors, used by the fire effect.
 * **Shade.** How dark something is drawn, before distance darkens it further.
 * **Visibility.** How fast it gets dark with distance. Higher is darker.

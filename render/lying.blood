@@ -77,8 +77,8 @@ priv fn fill_lying(mut picture: Picture, map: resources.map.Map, paint: Paint, l
         let row_in = std.num.clamp(y.floor(), 0.0, (tile.height - 1).to_f64()).to_u16()
         let color = tile.color_at(if thing.flip_x { tile.width - 1 - column_in } else { column_in }, row_in)
         if color != SEE_THROUGH {
-            picture.pixels[row.to_u64() * picture.width.to_u64() + column.to_u64()] =
-                shaded(paint, thing.palette, step_at(map, sector, thing.shade, depth), color)
+            let step = step_at(map, sector, thing.shade, depth)
+            put(mut picture, paint, column, row, shaded(paint, thing.palette, step, color), thing.opacity)
         }
         row += 1
     }

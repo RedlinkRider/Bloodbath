@@ -79,3 +79,53 @@ test "lists the tiles of masked walls" {
     let numbers = tiles_of(fenced(0))
     assert numbers[numbers.len() - 1] == 200
 }
+
+/// A blend table that gives twice the first color plus the second, kept in a byte.
+priv fn blend_table() -> resources.blend.Table {
+    let bytes: Vec<u8> = []
+    for first in 0u64..256 {
+        for second in 0u64..256 { bytes.push((first * 2 + second & 255).to_u8()) }
+    }
+    let assert .Ok(table) = try resources.blend.Table.from_vec(bytes)
+    table
+}
+
+test "what is behind a translucent wall shines through" {
+    let paint = fence()
+    paint.put_blend(blend_table())
+    // Behind (110, 150) lies the back wall of the second room, in color 38; the fence is 0x23 there.
+    let bare = draw(fenced(0), paint, looking(0.0), 400, 300)
+    assert at(bare, 110, 150) == 0x23
+    let behind = at(draw(two_rooms(), paint, looking(0.0), 400, 300), 110, 150)
+    let faint = draw(fenced(resources.map.Wall.TRANSLUCENT), paint, looking(0.0), 400, 300)
+    assert at(faint, 110, 150) == behind * 2 + 0x23
+    let dense = draw(fenced(resources.map.Wall.TRANSLUCENT | resources.map.Wall.DENSE), paint, looking(0.0), 400, 300)
+    assert at(dense, 110, 150) == 0x23 * 2 + behind
+    // Holes stay holes.
+    assert at(faint, 90, 150) == at(bare, 90, 150)
+}
+
+test "without a blend table nothing is translucent" {
+    let picture = draw(fenced(resources.map.Wall.TRANSLUCENT), fence(), looking(0.0), 400, 300)
+    assert at(picture, 110, 150) == 0x23
+}
+
+test "translucent sprites of every stance" {
+    let paint = Paint.new()
+    paint.put_tile(PICTURE, numbered(8, 12))
+    paint.put_blend(blend_table())
+    for stance in [0u16, resources.map.Sprite.ON_WALL, resources.map.Sprite.ON_FLOOR] {
+        let sprite = lying_at(50, 0, 0)
+        sprite.angle = 1024
+        sprite.flags = stance
+        let row = if stance == resources.map.Sprite.ON_FLOOR { 188u64 } else { 150 }
+        let eye = looking(0.0)
+        let behind = at(draw(square(), paint, eye, 400, 300), 200, row)
+        let solid = at(draw(with_sprite(square(), sprite), paint, eye, 400, 300), 200, row)
+        assert solid != behind
+        sprite.flags = stance | resources.map.Sprite.TRANSLUCENT
+        assert at(draw(with_sprite(square(), sprite), paint, eye, 400, 300), 200, row) == (behind.to_u32() * 2 + solid.to_u32() & 255).to_u8()
+        sprite.flags |= resources.map.Sprite.DENSE
+        assert at(draw(with_sprite(square(), sprite), paint, eye, 400, 300), 200, row) == (solid.to_u32() * 2 + behind.to_u32() & 255).to_u8()
+    }
+}

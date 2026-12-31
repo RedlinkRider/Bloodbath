@@ -2,13 +2,27 @@ namespace render
 
 /// What a map is painted with: its pictures by tile number, and shade tables by palette number.
 /// A missing picture is drawn as a flat color. For a missing table the first one stands in, and
-/// without any, colors stay as they are.
-pub struct Paint { priv tiles: Vec<Option<resources.art.Tile>>, priv tables: Vec<Option<resources.shade.Table>> }
+/// without any, colors stay as they are. Without a blend table nothing is translucent.
+pub struct Paint {
+    priv tiles: Vec<Option<resources.art.Tile>>,
+    priv tables: Vec<Option<resources.shade.Table>>,
+    priv blend: Option<resources.blend.Table>,
+}
+
+/// How much one sees of a thing, and how much of what is behind it.
+@derive(Copy)
+priv enum Opacity {
+    Full,
+    /// About two thirds of the thing.
+    Dense,
+    /// About one third of the thing.
+    Faint,
+}
 
 /// The color that means nothing is there, in pictures of sprites and masked walls.
 priv const SEE_THROUGH: u8 = 255
 
-pub fn Paint.new() -> Paint { Paint { tiles: [], tables: [] } }
+pub fn Paint.new() -> Paint { Paint { tiles: [], tables: [], blend: .None } }
 
 pub fn Paint.put_tile(mut p: Paint, number: u16, move tile: resources.art.Tile) {
     while p.tiles.len() <= number.to_u64() { p.tiles.push(.None) }
@@ -26,6 +40,8 @@ pub fn Paint.put_table(mut p: Paint, palette: u8, move table: resources.shade.Ta
     while p.tables.len() <= palette.to_u64() { p.tables.push(.None) }
     p.tables[palette.to_u64()] = .Some(move table)
 }
+
+pub fn Paint.put_blend(mut p: Paint, move table: resources.blend.Table) { p.blend = .Some(move table) }
 
 /// How many rows upright pictures take before they repeat: the next power of two.
 priv fn repeat_rows(tile: resources.art.Tile) -> i64 {
@@ -50,6 +66,25 @@ priv fn shaded(paint: Paint, palette: u8, step: u8, color: u8) -> u8 {
         if paint.tables[0] is .Some(table) { return table.color(color, step) }
     }
     color
+}
+
+priv fn opacity_of(translucent: bool, dense: bool) -> Opacity {
+    if !translucent { .Full } else if dense { .Dense } else { .Faint }
+}
+
+/// Puts a color into the picture, mixed with what is there already if it is translucent. As in
+/// `tvlineasm1` of NBlood.
+priv fn put(mut picture: Picture, paint: Paint, column: u32, row: i64, color: u8, opacity: Opacity) {
+    let place = row.to_u64() * picture.width.to_u64() + column.to_u64()
+    let mixed = color
+    if paint.blend is .Some(table) {
+        match opacity {
+            .Full => {},
+            .Dense => { mixed = table.mix(color, picture.pixels[place]) },
+            .Faint => { mixed = table.mix(picture.pixels[place], color) },
+        }
+    }
+    picture.pixels[place] = mixed
 }
 
 /// How dark something is at a depth. As in `getpalookup` and `setup_globals_wall2` of NBlood: each

@@ -38,7 +38,7 @@ priv fn save_view(game: str, name: str, out: str, options: ViewOptions) needs { 
     if picture.holes > 0 { print("${picture.holes} pixels show nothing: the map has no wall there\n")? }
 }
 
-/// The pictures and shade tables that a map needs.
+/// The pictures that a map needs, and the tables for darkness and translucency.
 priv fn read_paint(game: str, map: resources.map.Map) -> render.Paint needs { std.sys.Fs } fails { Failure } {
     let files = open_tiles(game)?
     let paint = render.Paint.new()
@@ -63,6 +63,11 @@ priv fn read_paint(game: str, map: resources.map.Map) -> render.Paint needs { st
         }
         paint.put_table(i.to_u8(), move table)
     }
+    let bytes = read_game_entry(game, "TRANS", "TLU")?
+    let blend = resources.blend.Table.from_vec(move bytes) catch {
+        error => fail .Unusable { path: "TRANS.TLU in $game", reason: error.message() },
+    }
+    paint.put_blend(move blend)
     paint
 }
 
