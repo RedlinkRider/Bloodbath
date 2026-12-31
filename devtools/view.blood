@@ -1,113 +1,28 @@
 namespace devtools
 
-/// How far the player's eyes are above the start marker, which stands on the floor. The original
-/// stands the player's picture (tile 3870, repeat 37) on the marker, which puts the middle of the
-/// player 8,880 above it, and the eyes 0x1600 above that (`playerStart`, `eyeAboveZ`).
-priv const EYE_ABOVE_START: i32 = 8880 + 0x1600
-
-/// The original puts the horizon at row 90 of 200, a little above the middle (`defaultHoriz`).
-priv const HORIZON: f64 = 0.45
-
 /// Longest side of a view, so that a typing mistake cannot fill the memory.
 priv const VIEW_PIXELS: u32 = 4096
 
-/// The options of `bloodbath dev view` as typed.
-priv struct ViewOptions { start: Option<u32>, at: Option<str>, angle: Option<i32>, size: Option<str>, skill: Option<u32> }
-
 /// `bloodbath dev view`: draws a map from a player's start or from a given place.
 priv fn save_view(game: str, name: str, out: str, options: ViewOptions) needs { std.sys.Fs, std.sys.Stdio } fails { Failure } {
+    let (width, height) = view_size(options)?
+    let scene = load_scene(game, name, options)?
+    let eye = scene.eye
+    let picture = render.draw(scene.map, scene.paint, eye, width, height)
+    save_picture(out, in_color(picture, scene.palette))?
+    print("$out: $name from ${eye.x},${eye.y},${eye.z} in sector ${eye.sector}, angle ${eye.angle}\n")?
+    if picture.holes > 0 { print("${picture.holes} pixels show nothing: the map has no wall there\n")? }
+}
+
+/// The asked size of the picture.
+priv fn view_size(options: ViewOptions) -> (u32, u32) fails { Failure } {
     let size = parse_numbers("--size", options.size ?? "1280x720", "x", 2)?
     for side in size {
         if side < 1 || side > VIEW_PIXELS.to_i32() {
             fail .Unusable { path: "--size", reason: "each side must be 1 to $VIEW_PIXELS" }
         }
     }
-    let skill = options.skill ?? 3
-    if skill < 1 || skill > 5 { fail .Unusable { path: "--skill", reason: "it goes from 1 to 5" } }
-    let map = read_map(game, name)?
-    let eye = find_eye(map, name, options)?
-    let present: Vec<resources.map.Sprite> = []
-    for sprite in map.sprites {
-        if sprite.is_present((skill - 1).to_u8()) { present.push(sprite) }
-    }
-    map.sprites = present
-    let paint = read_paint(game, map)?
-    let picture = render.draw(map, paint, eye, size[0].to_u32(), size[1].to_u32())
-    save_picture(out, in_color(picture, main_palette(game)?))?
-    print("$out: $name from ${eye.x},${eye.y},${eye.z} in sector ${eye.sector}, angle ${eye.angle}\n")?
-    if picture.holes > 0 { print("${picture.holes} pixels show nothing: the map has no wall there\n")? }
-}
-
-/// The pictures that a map needs, and the tables for darkness and translucency.
-priv fn read_paint(game: str, map: resources.map.Map) -> render.Paint needs { std.sys.Fs } fails { Failure } {
-    let files = open_tiles(game)?
-    let paint = render.Paint.new()
-    let wanted = render.tiles_of(map)
-    while true {
-        let found = false
-        for number in wanted {
-            if move read_tile(files, number.to_u32())? is .Some(tile) {
-                paint.put_tile(number, move tile)
-                found = true
-            }
-        }
-        // What is still missing after a round that found nothing is not in the files.
-        if !found { break }
-        wanted = render.missing_views(map, paint)
-    }
-    for i in 0..resources.shade.NAMES.len() {
-        let name = resources.shade.NAMES[i]
-        let bytes = read_game_entry(game, name, "PLU")?
-        let table = resources.shade.Table.from_vec(move bytes) catch {
-            error => fail .Unusable { path: "$name.PLU in $game", reason: error.message() },
-        }
-        paint.put_table(i.to_u8(), move table)
-    }
-    let bytes = read_game_entry(game, "TRANS", "TLU")?
-    let blend = resources.blend.Table.from_vec(move bytes) catch {
-        error => fail .Unusable { path: "TRANS.TLU in $game", reason: error.message() },
-    }
-    paint.put_blend(move blend)
-    paint
-}
-
-priv fn find_eye(map: resources.map.Map, name: str, options: ViewOptions) -> render.Eye fails { Failure } {
-    if options.at is .Some(at) {
-        let place = parse_numbers("--at", at, ",", 3)?
-        let .Some(sector) = render.find_sector(map, place[0], place[1], place[2]) else {
-            fail .Unusable { path: "--at", reason: "$at is outside every sector of $name" }
-        }
-        return eye_at(place[0], place[1], place[2], options.angle ?? 0, sector)
-    }
-    let player = options.start ?? 1
-    let marker: Option<resources.map.Sprite> = if player >= 1 && player <= 8 { map.start_marker((player - 1).to_i16()) } else { .None }
-    let .Some(start) = marker else {
-        fail .Unusable { path: "--start", reason: "$name has no start for player $player" }
-    }
-    let .Some(sector) = start.sector else {
-        fail .Unusable { path: "--start", reason: "the start of player $player lies in no sector" }
-    }
-    let z = std.i32.saturating_sub(start.z, EYE_ABOVE_START)
-    eye_at(start.x, start.y, z, options.angle ?? start.angle.to_i32(), sector)
-}
-
-priv fn eye_at(x: i32, y: i32, z: i32, angle: i32, sector: u16) -> render.Eye {
-    render.Eye { x: x.to_f64(), y: y.to_f64(), z: z.to_f64(), angle: (angle & 2047).to_f64(), horizon: HORIZON, sector }
-}
-
-/// Reads exactly `count` numbers with a separator between them. `option` is named in complaints.
-priv fn parse_numbers(option: str, text: str, separator: str, count: u64) -> Vec<i32> fails { Failure } {
-    let numbers: Vec<i32> = []
-    for part in text.split(separator) {
-        let number = std.num.parse_i32(part) catch {
-            _ => fail .Unusable { path: option.clone(), reason: "'$part' in '$text' is not a number that fits" },
-        }
-        numbers.push(number)
-    }
-    if numbers.len() != count {
-        fail .Unusable { path: option.clone(), reason: "'$text' needs $count numbers with '$separator' between them" }
-    }
-    numbers
+    (size[0].to_u32(), size[1].to_u32())
 }
 
 priv fn in_color(picture: render.Picture, palette: resources.palette.Palette) -> image.Image {
