@@ -80,6 +80,7 @@ priv fn seal(mut bytes: Vec<u8>) {
 test "reads every part of a map" {
     let map = Map.from_bytes(sample())?
     assert map.start.x == 100 && map.start.y == -100 && map.start.z == 7
+    assert map.visibility == 800
     assert map.start.angle == 512 && map.start.sector == .Some(0)
     assert map.sectors.len() == 1 && map.walls.len() == 3 && map.sprites.len() == 1
     let sector = map.sectors[0]

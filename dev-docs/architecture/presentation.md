@@ -1,6 +1,6 @@
 # Presentation
 
-Status: the `render` package draws the walls, floors and ceilings of a map with their pictures. The rest is design direction. The rules on wide screens, screen changes and holes are in [Engineering standards](../engineering-standards.md#display).
+Status: the `render` package draws the walls, floors and ceilings of a map with their pictures, darkness and recoloring. The rest is design direction. The rules on wide screens, screen changes and holes are in [Engineering standards](../engineering-standards.md#display).
 
 ## Platform
 
@@ -48,6 +48,10 @@ Decided on 2026-12-31. For each column of the picture a ray leaves the eye. In e
 * A ray that finds no wall leaves its pixels undrawn and counts them as holes. A sound map has none.
 * Alternatives: sorting whole walls from near to far, as the Build engine does, which draws long walls with less work but has cases that cannot be ordered; and drawing triangles with a depth buffer, which suits a graphics card. Compare speed before changing.
 * The view spans 90 degrees sideways in a 4:3 picture, and more in a wider one. Heights look 1.2 times as large as widths, because the original's 320x200 pixels were that much higher than wide on the screen.
+
+### Darkness
+
+Each color goes through a shade table of 64 steps, from bright to black. A surface's own shade gives the first step, and each 524,288 units of depth, divided by the map's visibility (often 800), add one. A sector can multiply this. Depth is measured straight ahead, not along the line of sight, so a wall one faces is evenly dark. The table is chosen by the palette number of the wall, floor or ceiling, which also recolors it. References: `getpalookup`, `prepwall` and `setup_globals_wall2` in NBlood.
 
 ### Rules
 

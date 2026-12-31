@@ -1,0 +1,51 @@
+/// The maps, pictures and tables here are made up.
+namespace render
+
+/// Each step adds 1 to a color, and the table itself adds `more`.
+priv fn counting_table(more: u64) -> resources.shade.Table fails { resources.shade.WrongSize } {
+    let bytes: Vec<u8> = []
+    for step in 0u64..64 {
+        for index in 0u64..256 { bytes.push(((index + step + more) % 256).to_u8()) }
+    }
+    resources.shade.Table.from_vec(bytes)?
+}
+
+test "distance and shade darken" {
+    let map = square()
+    map.visibility = 1024
+    // 512 units of depth for each step.
+    let sector = map.sectors[0]
+    assert step_at(map, sector, 0, 511.0) == 0
+    assert step_at(map, sector, 0, 512.0) == 1
+    assert step_at(map, sector, 5, 1024.0) == 7
+    assert step_at(map, sector, -3, 1024.0) == 0
+    assert step_at(map, sector, -3, 2048.0) == 1
+    assert step_at(map, sector, 0, 1000000.0) == 63
+}
+
+test "a sector has its own visibility" {
+    let map = square()
+    map.visibility = 1024
+    map.sectors[0].visibility = 16
+    assert step_at(map, map.sectors[0], 0, 512.0) == 2
+    // 240 and 16 do not fit a byte: here distance does not count.
+    map.sectors[0].visibility = 240
+    assert step_at(map, map.sectors[0], 0, 5120.0) == 0
+}
+
+test "walls, floors and ceilings use their shade and palette" {
+    let map = square()
+    map.walls[1] = resources.map.Wall { x_repeat: 1, y_repeat: 16, shade: 3, palette: 2, ..map.walls[1] }
+    map.sectors[0].floor = resources.map.Surface { shade: 4, palette: 2, ..map.sectors[0].floor }
+    map.sectors[0].ceiling = resources.map.Surface { shade: 5, palette: 9, ..map.sectors[0].ceiling }
+    let paint = Paint.new()
+    for number in [10u16, 20, 31] { paint.put_tile(number, numbered(8, 16)) }
+    paint.put_table(0, counting_table(0)?)
+    paint.put_table(2, counting_table(64)?)
+    let picture = draw(map, paint, looking(0.0), 400, 300)
+    // Without shading these are 0x00, 0x5f and 0x5f, as in the tests of walls and surfaces.
+    assert at(picture, 10, 40) == 64 + 3
+    assert at(picture, 200, 299) == 0x5f + 64 + 4
+    // There is no table 9, so the first one stands in.
+    assert at(picture, 200, 0) == 0x5f + 5
+}

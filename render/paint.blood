@@ -1,0 +1,55 @@
+namespace render
+
+/// What a map is painted with: its pictures by tile number, and shade tables by palette number.
+/// A missing picture is drawn as a flat color. For a missing table the first one stands in, and
+/// without any, colors stay as they are.
+pub struct Paint { priv tiles: Vec<Option<resources.art.Tile>>, priv tables: Vec<Option<resources.shade.Table>> }
+
+pub fn Paint.new() -> Paint { Paint { tiles: [], tables: [] } }
+
+pub fn Paint.put_tile(mut p: Paint, number: u16, move tile: resources.art.Tile) {
+    while p.tiles.len() <= number.to_u64() { p.tiles.push(.None) }
+    p.tiles[number.to_u64()] = .Some(move tile)
+}
+
+pub fn Paint.put_table(mut p: Paint, palette: u8, move table: resources.shade.Table) {
+    while p.tables.len() <= palette.to_u64() { p.tables.push(.None) }
+    p.tables[palette.to_u64()] = .Some(move table)
+}
+
+/// A color after darkening and recoloring.
+priv fn shaded(paint: Paint, palette: u8, step: u8, color: u8) -> u8 {
+    if palette.to_u64() < paint.tables.len() {
+        if paint.tables[palette.to_u64()] is .Some(table) { return table.color(color, step) }
+    }
+    if paint.tables.len() > 0 {
+        if paint.tables[0] is .Some(table) { return table.color(color, step) }
+    }
+    color
+}
+
+/// How dark something is at a depth. As in `getpalookup` and `setup_globals_wall2` of NBlood: each
+/// 524,288 units of depth, divided by the visibility, add one step to its own shade.
+priv fn step_at(map: resources.map.Map, sector: resources.map.Sector, shade: i8, depth: f64) -> u8 {
+    // QUIRK: the sum is kept in a byte, so a sector can also be brighter than the others.
+    let here = if sector.visibility == 0 { 16u32 } else { (sector.visibility.to_u32() + 16) & 0xff }
+    let steps = depth * map.visibility.to_f64() * here.to_f64() / 16.0 / 524288.0
+    // Kept in range before converting, as a damaged map can give any depth.
+    std.num.clamp(shade.to_f64() + steps.floor(), 0.0, (resources.shade.STEPS - 1).to_f64()).to_u8()
+}
+
+/// The numbers of the tiles on a map's walls, floors and ceilings, each once, in rising order.
+pub fn tiles_of(map: resources.map.Map) -> Vec<u16> {
+    let numbers: Vec<u16> = []
+    for sector in map.sectors {
+        numbers.push(sector.ceiling.picture)
+        numbers.push(sector.floor.picture)
+    }
+    for wall in map.walls {
+        numbers.push(wall.picture)
+        if wall.has(resources.map.Wall.ONE_WAY) { numbers.push(wall.cover_picture) }
+    }
+    numbers.sort()
+    numbers.dedup()
+    numbers
+}

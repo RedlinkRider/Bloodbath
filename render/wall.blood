@@ -13,6 +13,8 @@ priv struct WallLook {
     /// In 256ths of the picture's height.
     y_offset: u8,
     flip_y: bool,
+    shade: i8,
+    palette: u8,
 }
 
 /// Which stretch of the wall is drawn.
@@ -37,6 +39,8 @@ priv fn wall_look(map: resources.map.Map, sector: resources.map.Sector, behind: 
         y_repeat: wall.y_repeat,
         y_offset: source.y_offset,
         flip_y: source.has(resources.map.Wall.FLIP_Y),
+        shade: source.shade,
+        palette: source.palette,
     }
 }
 
@@ -60,15 +64,28 @@ priv fn WallLook.row_at(l: WallLook, z: f64, picture_height: u16) -> i64 {
 }
 
 /// Draws rows `from` up to but not including `to` of a wall at the given depth.
-priv fn fill_wall(mut picture: Picture, tiles: Tiles, lens: Lens, column: u32, depth: f64, from: i64, to: i64, look: WallLook) {
+priv fn fill_wall(
+    mut picture: Picture,
+    map: resources.map.Map,
+    paint: Paint,
+    lens: Lens,
+    column: u32,
+    depth: f64,
+    from: i64,
+    to: i64,
+    sector: resources.map.Sector,
+    look: WallLook,
+) {
     let slot = look.picture.to_u64()
-    if slot >= tiles.slots.len() { return fill(mut picture, column, from, to, flat_color(look.picture)) }
-    let .Some(tile) = tiles.slots[slot] else { return fill(mut picture, column, from, to, flat_color(look.picture)) }
+    if slot >= paint.tiles.len() { return fill(mut picture, column, from, to, flat_color(look.picture)) }
+    let .Some(tile) = paint.tiles[slot] else { return fill(mut picture, column, from, to, flat_color(look.picture)) }
     let x = look.x.rem_floor(tile.width.to_i64()).to_u16()
+    let step = step_at(map, sector, look.shade, depth)
     let row = from
     while row < to {
         let y = look.row_at(height_of_row(lens, row, depth), tile.height).rem_floor(tile.height.to_i64()).to_u16()
-        picture.pixels[row.to_u64() * picture.width.to_u64() + column.to_u64()] = tile.color_at(x, y)
+        picture.pixels[row.to_u64() * picture.width.to_u64() + column.to_u64()] =
+            shaded(paint, look.palette, step, tile.color_at(x, y))
         row += 1
     }
 }

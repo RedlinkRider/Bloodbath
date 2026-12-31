@@ -21,21 +21,29 @@ priv fn save_view(game: str, name: str, out: str, options: ViewOptions) needs { 
     }
     let map = read_map(game, name)?
     let eye = find_eye(map, name, options)?
-    let tiles = read_tiles(game, map)?
-    let picture = render.draw(map, tiles, eye, size[0].to_u32(), size[1].to_u32())
+    let paint = read_paint(game, map)?
+    let picture = render.draw(map, paint, eye, size[0].to_u32(), size[1].to_u32())
     save_picture(out, in_color(picture, main_palette(game)?))?
     print("$out: $name from ${eye.x},${eye.y},${eye.z} in sector ${eye.sector}, angle ${eye.angle}\n")?
     if picture.holes > 0 { print("${picture.holes} pixels show nothing: the map has no wall there\n")? }
 }
 
-/// The pictures of a map's walls, floors and ceilings.
-priv fn read_tiles(game: str, map: resources.map.Map) -> render.Tiles needs { std.sys.Fs } fails { Failure } {
+/// The pictures and shade tables that a map's walls, floors and ceilings need.
+priv fn read_paint(game: str, map: resources.map.Map) -> render.Paint needs { std.sys.Fs } fails { Failure } {
     let files = open_tiles(game)?
-    let tiles = render.Tiles.new()
+    let paint = render.Paint.new()
     for number in render.tiles_of(map) {
-        if move read_tile(files, number.to_u32())? is .Some(tile) { tiles.put(number, move tile) }
+        if move read_tile(files, number.to_u32())? is .Some(tile) { paint.put_tile(number, move tile) }
     }
-    tiles
+    for i in 0..resources.shade.NAMES.len() {
+        let name = resources.shade.NAMES[i]
+        let bytes = read_game_entry(game, name, "PLU")?
+        let table = resources.shade.Table.from_vec(move bytes) catch {
+            error => fail .Unusable { path: "$name.PLU in $game", reason: error.message() },
+        }
+        paint.put_table(i.to_u8(), move table)
+    }
+    paint
 }
 
 priv fn find_eye(map: resources.map.Map, name: str, options: ViewOptions) -> render.Eye fails { Failure } {

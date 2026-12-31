@@ -10,10 +10,10 @@ priv fn numbered(width: u16, height: u16) -> resources.art.Tile {
     resources.art.Tile { width, height, animation: 0, pixels }
 }
 
-priv fn numbered_tiles(number: u16) -> Tiles {
-    let tiles = Tiles.new()
-    tiles.put(number, numbered(8, 16))
-    tiles
+priv fn numbered_tiles(number: u16) -> Paint {
+    let paint = Paint.new()
+    paint.put_tile(number, numbered(8, 16))
+    paint
 }
 
 /// The right wall of the square, tile 31, is seen from its middle at depth 100. It is 200 units long

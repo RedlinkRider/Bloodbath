@@ -1,0 +1,30 @@
+/// Reads PLU tables, which darken and recolor. As in `scrLoadPLUs` of NBlood.
+namespace resources.shade
+
+/// How many steps of darkness a table has. In step 0 colors are as bright as in the palette.
+pub const STEPS: u64 = 64
+
+/// The tables of the game by palette number, as walls, floors and sprites give it. The entries are
+/// in `BLOOD.RFF`, with the type `PLU`.
+pub const NAMES: [str; 15] = [
+    "NORMAL", "SATURATE", "BEAST", "TOMMY", "SPIDER3", "GRAY", "GRAYISH", "SPIDER1", "SPIDER2", "FLAME",
+    "COLD", "P1", "P2", "P3", "P4",
+]
+
+/// The entry does not hold 64 times 256 bytes.
+@derive(Eq, Show, Copy)
+pub struct WrongSize { pub size: u64 }
+
+pub fn WrongSize.message(e: WrongSize) -> str { "damaged: a shade table has 16384 bytes, not ${e.size}" }
+
+/// Which color stands for which, at each step of darkness.
+pub struct Table { priv bytes: Vec<u8> }
+
+pub fn Table.from_vec(move bytes: Vec<u8>) -> Table fails { WrongSize } {
+    if bytes.len() != STEPS * 256 { fail WrongSize { size: bytes.len() } }
+    Table { bytes }
+}
+
+pub fn Table.color(t: Table, index: u8, step: u8) -> u8 requires step.to_u64() < STEPS {
+    t.bytes[step.to_u64() * 256 + index.to_u64()]
+}

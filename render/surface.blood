@@ -45,7 +45,7 @@ priv fn axes_of(map: resources.map.Map, sector: resources.map.Sector, surface: r
 priv fn fill_surface(
     mut picture: Picture,
     map: resources.map.Map,
-    tiles: Tiles,
+    paint: Paint,
     lens: Lens,
     ray: Ray,
     column: u32,
@@ -58,10 +58,10 @@ priv fn fill_surface(
     if from >= to { return }
     let slot = surface.picture.to_u64()
     // TODO: draw the sky's picture.
-    if surface.has(resources.map.Surface.SKY) || slot >= tiles.slots.len() {
+    if surface.has(resources.map.Surface.SKY) || slot >= paint.tiles.len() {
         return fill(mut picture, column, from, to, flat_color(surface.picture))
     }
-    let .Some(tile) = tiles.slots[slot] else {
+    let .Some(tile) = paint.tiles[slot] else {
         return fill(mut picture, column, from, to, flat_color(surface.picture))
     }
     let axes = axes_of(map, sector, surface)
@@ -81,7 +81,8 @@ priv fn fill_surface(
         let y = ray.y + ray.step_y * meets
         let across = (pixel_on(axes.0, x, y) + x_offset).floor().to_i64().rem_floor(tile.width.to_i64())
         let down = (pixel_on(axes.1, x, y) + y_offset).floor().to_i64().rem_floor(tile.height.to_i64())
-        picture.pixels[row.to_u64() * picture.width.to_u64() + column.to_u64()] = tile.color_at(across.to_u16(), down.to_u16())
+        picture.pixels[row.to_u64() * picture.width.to_u64() + column.to_u64()] =
+            shaded(paint, surface.palette, step_at(map, sector, surface.shade, meets), tile.color_at(across.to_u16(), down.to_u16()))
         row += 1
     }
 }

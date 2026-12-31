@@ -54,7 +54,8 @@ Names in code font are identifiers in NBlood, given as a reference.
 * **PAL.** A palette of 256 colors.
 * **PLU.** A table that maps palette colors for each shade, for darkness and recoloring.
 * **CLU.** A table that maps values to palette colors, used by the fire effect.
-* **Shade.** How dark something is drawn.
+* **Shade.** How dark something is drawn, before distance darkens it further.
+* **Visibility.** How fast it gets dark with distance. Higher is darker.
 * **Voxel, KVX.** A solid model of small cubes, and its file type.
 * **SEQ.** An animation of a sprite, wall, floor or ceiling, frame by frame.
 * **QAV.** A screen animation, such as the weapon in hand.

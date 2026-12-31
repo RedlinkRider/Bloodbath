@@ -23,7 +23,7 @@ priv fn wall(number: u16, x: i32, y: i32, next_in_loop: u16) -> resources.map.Wa
 priv fn empty_map() -> resources.map.Map {
     resources.map.Map {
         start: resources.map.Start { x: 0, y: 0, z: 0, angle: 0, sector: .None },
-        sectors: [], walls: [], sprites: [],
+        visibility: 0, sectors: [], walls: [], sprites: [],
     }
 }
 
@@ -67,7 +67,7 @@ priv fn looking(angle: f64) -> Eye { Eye { x: 0.0, y: 0.0, z: 0.0, angle, sector
 
 /// Without pictures, so that every tile shows its flat color.
 priv fn draw_flat(map: resources.map.Map, eye: Eye, width: u32, height: u32) -> Picture {
-    draw(map, Tiles.new(), eye, width, height)
+    draw(map, Paint.new(), eye, width, height)
 }
 
 priv fn at(picture: Picture, x: u64, y: u64) -> u8 { picture.pixels[y * picture.width.to_u64() + x] }
@@ -239,9 +239,9 @@ test "survives damaged maps" (seed: u64, mut t: std.Tape) {
         }
     }
     let eye = Eye { sector: t.pick(3).to_u16(), ..looking(t.pick(2048).to_f64()) }
-    let tiles = Tiles.new()
-    for number in tiles_of(map) { tiles.put(number, numbered(3, 5)) }
-    let picture = draw(map, tiles, eye, 16, 9)
+    let paint = Paint.new()
+    for number in tiles_of(map) { paint.put_tile(number, numbered(3, 5)) }
+    let picture = draw(map, paint, eye, 16, 9)
     assert picture.pixels.len() == 16 * 9
     assert picture.holes <= 16 * 9
 }

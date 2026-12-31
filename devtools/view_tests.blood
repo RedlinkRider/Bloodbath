@@ -2,7 +2,7 @@
 namespace devtools
 
 /// An unscrambled archive with the room of the map tests, 100 units high in each direction from
-/// height 0 on, and a palette where color `i` is `(i, i / 2, 255 - i)`.
+/// height 0 on, shade tables, and a palette where color `i` is `(i, i / 2, 255 - i)`.
 priv fn room_archive(objects: [Object], player: Option<u16>) -> Vec<u8> {
     let corners = room()
     corners[1].next_sector = 0xffff
@@ -22,20 +22,38 @@ priv fn room_archive(objects: [Object], player: Option<u16>) -> Vec<u8> {
     }
     map.push_u32_le(std.hash.crc32(map))
 
-    let palette = small_palette_archive()
+    let parts: Vec<Part> = [Part { label: "PALBLOOD", content: small_palette_archive().view_of()[32..32 + 768].to_vec() }]
+    parts.push(Part { label: "MAPE1M1", content: map })
+    // Shade tables that change nothing.
+    let table: Vec<u8> = []
+    for i in 0u64..64 * 256 { table.push((i % 256).to_u8()) }
+    for name in resources.shade.NAMES { parts.push(Part { label: "PLU$name", content: table.clone() }) }
+    build_archive(parts)
+}
+
+/// An entry of an archive: three letters of type, then the name.
+priv struct Part { label: str, content: Vec<u8> }
+
+/// An unscrambled archive.
+priv fn build_archive(parts: [Part]) -> Vec<u8> {
+    let contents: Vec<u8> = []
+    let directory: Vec<u8> = []
+    for part in parts {
+        directory.push_bytes([0u8; 16])
+        directory.push_u32_le(32 + contents.len().to_u32())
+        directory.push_u32_le(part.content.len().to_u32())
+        directory.push_bytes([0u8; 9])
+        directory.push_bytes(part.label)
+        for _ in part.label.len()..11 { directory.push(0) }
+        directory.push_u32_le(0)
+        contents.push_bytes(part.content)
+    }
     let out = b"RFF\x1a\x00\x02\x00\x00".to_vec()
-    out.push_u32_le(32 + 768 + map.len().to_u32())
-    out.push_u32_le(2)
+    out.push_u32_le(32 + contents.len().to_u32())
+    out.push_u32_le(parts.len().to_u32())
     out.push_bytes([0u8; 16])
-    out.push_bytes(palette.view_of()[32..32 + 768])
-    out.push_bytes(map)
-    out.push_bytes(palette.view_of()[32 + 768..])
-    out.push_bytes([0u8; 16])
-    out.push_u32_le(32 + 768)
-    out.push_u32_le(map.len().to_u32())
-    out.push_bytes([0u8; 8])
-    out.push_bytes(b"\x00MAPE1M1\x00\x00\x00\x00")
-    out.push_u32_le(0)
+    out.push_bytes(contents)
+    out.push_bytes(directory)
     out
 }
 
