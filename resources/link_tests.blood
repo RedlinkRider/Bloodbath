@@ -1,0 +1,73 @@
+/// The maps here are made up. Only their markers count.
+namespace resources.map
+
+/// A marker as (type, sector, number). Its x is its place in the list.
+priv fn marked(sectors: u64, markers: [(i16, u16, i16)]) -> Map {
+    let map = Map {
+        start: Start { x: 0, y: 0, z: 0, angle: 0, sector: .None },
+        visibility: 0, sky: Sky { shape: Sky.FLAT, order: [0] }, sectors: [], walls: [], sprites: [],
+    }
+    let surface = Surface { z: 0, slope: 0, picture: 0, shade: 0, palette: 0, x_offset: 0, y_offset: 0, flags: 0 }
+    for _ in 0..sectors {
+        map.sectors.push(Sector { first_wall: 0, wall_count: 0, ceiling: surface, floor: surface, visibility: 0 })
+    }
+    for i in 0..markers.len() {
+        map.sprites.push(Sprite {
+            x: i.to_i32(), y: 0, z: 0, sector: .Some(markers[i].1), status: 0, angle: 0, kind: markers[i].0, picture: 0,
+            shade: 0, palette: 0, x_repeat: 0, y_repeat: 0, x_offset: 0, y_offset: 0, flags: 0,
+            extra: .Some(SpriteExtra { state: false, absent_at: 0, absent_alone: false, data1: markers[i].2 }),
+        })
+    }
+    map
+}
+
+/// Where the links lead, as (sector, place of the marker, place of its partner).
+priv fn ways(links: [Option<Link>]) -> Vec<Option<(u16, i32, i32)>> {
+    let found: Vec<Option<(u16, i32, i32)>> = []
+    for link in links {
+        found.push(if link is .Some(way) { .Some((way.sector, way.here.x, way.there.x)) } else { .None })
+    }
+    found
+}
+
+test "every kind of marker links a floor to a ceiling, and back" {
+    let kinds: Vec<(i16, i16)> = [(7, 6), (9, 10), (11, 12), (13, 14)]
+    for kind in kinds {
+        let links = marked(3, [(kind.0, 0, 5), (kind.1, 2, 5)]).links()
+        assert ways(links.below) == [.Some((2, 0, 1)), .None, .None]
+        assert ways(links.above) == [.None, .None, .Some((0, 1, 0))]
+        let assert .Some(link) = links.below[0]
+        assert link.here.own_height == (kind.0 == 7) && link.there.own_height == (kind.0 == 7)
+    }
+}
+
+test "numbers tell pairs apart, and one sector can have a link on each side" {
+    let links = marked(3, [(11, 0, 1), (12, 1, 1), (11, 1, 2), (12, 2, 2)]).links()
+    assert ways(links.below) == [.Some((1, 0, 1)), .Some((2, 2, 3)), .None]
+    assert ways(links.above) == [.None, .Some((0, 1, 0)), .Some((1, 3, 2))]
+}
+
+test "a marker without a partner links nothing" {
+    // Another number, twice the same side, and other types.
+    let links = marked(3, [(11, 0, 1), (12, 1, 2), (11, 2, 1), (1, 1, 1), (8, 1, 1)]).links()
+    assert ways(links.below) == [.None, .None, .None] && ways(links.above) == [.None, .None, .None]
+}
+
+test "of several markers the last one counts" {
+    // Two in sector 0, and two sectors with the same number.
+    let links = marked(4, [(11, 0, 9), (11, 0, 1), (12, 3, 1), (12, 2, 1), (12, 1, 9)]).links()
+    assert ways(links.below)[0] == .Some((3, 1, 2))
+    assert ways(links.above) == [.None, .None, .Some((0, 3, 1)), .Some((0, 2, 1))]
+}
+
+test "markers outside the map or without a number are left out" {
+    let map = marked(2, [(11, 0, 1), (12, 1, 1)])
+    map.sprites[1].sector = .Some(2)
+    assert map.links().below[0] is .None
+    map.sprites[1].sector = .None
+    assert map.links().below[0] is .None
+    map.sprites[1].sector = .Some(1)
+    assert map.links().below[0] is .Some(_)
+    map.sprites[1].extra = .None
+    assert map.links().below[0] is .None
+}

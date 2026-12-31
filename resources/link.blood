@@ -1,0 +1,77 @@
+/// Finds which sectors are linked, so that one seems to lie above the other. As in `warpInit` of
+/// NBlood.
+namespace resources.map
+
+/// Where one end of a link lies.
+@derive(Copy)
+pub struct Mark {
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    /// Whether one passes at the height of the marker (`kMarkerUpLink`, `kMarkerLowLink`). For all
+    /// other types that is the floor or the ceiling, wherever the marker lies.
+    pub own_height: bool,
+}
+
+/// A way from one sector into another: from its floor to the other's ceiling, or the reverse.
+@derive(Copy)
+pub struct Link {
+    /// The marker in this sector and the one in the other. The rooms lie as far apart as they do.
+    pub here: Mark,
+    pub there: Mark,
+    /// The other sector. Always one of the map.
+    pub sector: u16,
+}
+
+/// The links of each sector, by its number.
+pub struct Links {
+    /// Through the floor.
+    pub below: Vec<Option<Link>>,
+    /// Through the ceiling.
+    pub above: Vec<Option<Link>>,
+}
+
+/// A marker, the sector it is in, and the number it shares with its partner.
+@derive(Copy)
+priv struct End { mark: Mark, sector: u16, number: i16 }
+
+/// Pairs the markers that have the same number. Those without a partner are left out.
+pub fn Map.links(m: Map) -> Links {
+    // The types for links, water, stacks and goo: in an upper room, whose floor leads on, and in a
+    // lower one, whose ceiling does.
+    let upper = ends(m, [7, 9, 11, 13])
+    let lower = ends(m, [6, 10, 12, 14])
+    Links { below: pair(m, upper, lower), above: pair(m, lower, upper) }
+}
+
+/// The markers of some types in the order of their sectors. Of several in a sector the last counts.
+priv fn ends(map: Map, kinds: Vec<i16>) -> Vec<End> {
+    let found: Vec<Option<End>> = []
+    for _ in map.sectors { found.push(.None) }
+    for sprite in map.sprites {
+        if !kinds.contains(sprite.kind) { continue }
+        let .Some(extra) = sprite.extra else { continue }
+        let .Some(sector) = sprite.sector else { continue }
+        if sector.to_u64() >= map.sectors.len() { continue }
+        let mark = Mark { x: sprite.x, y: sprite.y, z: sprite.z, own_height: sprite.kind == kinds[0] }
+        found[sector.to_u64()] = .Some(End { mark, sector, number: extra.data1 })
+    }
+    let ends: Vec<End> = []
+    for end in found {
+        if end is .Some(there) { ends.push(there) }
+    }
+    ends
+}
+
+/// For each sector its link to the last of `others` with the same number.
+priv fn pair(map: Map, ends: [End], others: [End]) -> Vec<Option<Link>> {
+    let links: Vec<Option<Link>> = []
+    for _ in map.sectors { links.push(.None) }
+    for end in ends {
+        for other in others {
+            if other.number != end.number { continue }
+            links[end.sector.to_u64()] = .Some(Link { here: end.mark, there: other.mark, sector: other.sector })
+        }
+    }
+    links
+}
