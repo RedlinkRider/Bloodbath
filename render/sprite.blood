@@ -52,13 +52,8 @@ priv const FACING_WIDTH: f64 = 128.0 / 160.0
 /// Nearer than this, a facing sprite is not drawn.
 priv const NEAREST: f64 = 4.0
 
-/// The sprites that may show, from far to near. Only sectors that a ray reached count.
-priv fn find_things(map: resources.map.Map, paint: Paint, lens: Lens, strips: [Strip]) -> Vec<Thing> {
-    let reached: Vec<bool> = []
-    for _ in map.sectors { reached.push(false) }
-    for strip in strips {
-        for step in strip.steps { reached[step.sector.to_u64()] = true }
-    }
+/// The sprites that may show, from far to near. `reached` says for each sector whether a ray did.
+priv fn find_things(map: resources.map.Map, paint: Paint, lens: Lens, reached: [bool]) -> Vec<Thing> {
     let things: Vec<Thing> = []
     for sprite in map.sprites {
         let .Some(number) = sprite.sector else { continue }

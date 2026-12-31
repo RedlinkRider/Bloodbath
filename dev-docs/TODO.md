@@ -9,7 +9,9 @@ Keep near-term items concrete. Keep distant items coarse until their prerequisit
 Work through these in order. Expand a step only when it becomes active.
 
 - [ ] Draw the map in 3D and walk around in it. `bloodbath dev view` draws walls, masked walls, floors, ceilings, the sky and sprites.
-  - [ ] Draw the rooms seen through links, water and mirrors. Player 1 starts E1M1 in a shaft that such a link leads out of.
+  - [ ] Draw mirrors. The shareware has two, in E1M3.
+  - [ ] Draw what one sees through linked walls (`kWallStack` in NBlood). The shareware has none.
+  - [ ] Color the view under water, and let it wave.
   - [ ] Move doors, lifts and sliding walls to their starting position when a map starts (`trInit` in NBlood). They now show where the map file has them, so a secret bookcase near (-30460, 22112) in E1M2 stands open.
   - [ ] Draw 3D models (voxels), such as weapons, keys and chairs. Their pictures stand in for them.
   - [ ] Walk around, once there is a window.

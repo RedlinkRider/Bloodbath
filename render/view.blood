@@ -79,6 +79,9 @@ priv struct Step {
 /// What one ray shows: a stretch of rows in a column.
 @derive(Copy)
 priv struct Run {
+    /// The number of its lens, and how many links lie between it and the eye.
+    lens: u64,
+    links: u32,
     /// The number of the sector where the ray starts, and how deep.
     sector: u16,
     depth: f64,
@@ -93,6 +96,8 @@ priv struct Run {
 /// together, so each can be drawn on a core of its own.
 priv struct Strip {
     picture: Picture,
+    /// The first is that of the eye. Each link that is seen through adds one.
+    lenses: Vec<Lens>,
     steps: Vec<Step>,
     runs: Vec<Run>,
     /// For each column the number of its first run, and at the end the number of all runs.
@@ -106,10 +111,9 @@ priv const STRIPS_PER_CORE: u32 = 4
 pub fn draw(map: resources.map.Map, paint: Paint, eye: Eye, width: u32, height: u32) -> Picture
     requires width > 0 && height > 0
 {
-    let lens = lens_for(eye, width, height)
-    let strips: Vec<Strip> = [draw_rooms(map, paint, lens, 0, width, height)]
-    let things = find_things(map, paint, lens, strips)
-    draw_things(mut strips[0], things, map, paint, lens)
+    let strips: Vec<Strip> = [draw_rooms(map, map.links(), paint, lens_for(eye, width, height), 0, width, height)]
+    let views = gather(map, paint, mut strips)
+    draw_things(mut strips[0], views, map, paint)
     joined(strips, width, height)
 }
 
@@ -118,15 +122,16 @@ pub fn draw_on_cores(map: resources.map.Map, paint: Paint, eye: Eye, width: u32,
     needs { std.tasks.Tasks } requires width > 0 && height > 0
 {
     let lens = lens_for(eye, width, height)
+    let links = map.links()
     let count = std.num.clamp(std.tasks.Tasks.width().to_u32() * STRIPS_PER_CORE, 1, width)
     let numbers: Vec<u32> = []
     for number in 0..count { numbers.push(number) }
     let strips = std.tasks.par_map_dynamic(numbers, 1, { number =>
-        draw_rooms(map, paint, lens, strip_start(number, count, width), strip_start(number + 1, count, width), height)
+        draw_rooms(map, links, paint, lens, strip_start(number, count, width), strip_start(number + 1, count, width), height)
     })
     // A sprite can reach into strips that do not see its sector, so all strips share the things.
-    let things = find_things(map, paint, lens, strips)
-    std.tasks.par_for_chunks_mut(mut strips, 1, { _, mut own => draw_things(mut own[0], things, map, paint, lens) })
+    let views = gather(map, paint, mut strips)
+    std.tasks.par_for_chunks_mut(mut strips, 1, { _, mut own => draw_things(mut own[0], views, map, paint) })
     joined(strips, width, height)
 }
 
@@ -170,25 +175,28 @@ priv fn lens_for(eye: Eye, width: u32, height: u32) -> Lens {
 
 /// Draws everything that nothing can be seen through, in the columns from `first` up to but not
 /// including `end`.
-priv fn draw_rooms(map: resources.map.Map, paint: Paint, lens: Lens, first: u32, end: u32, height: u32) -> Strip {
+priv fn draw_rooms(map: resources.map.Map, links: resources.map.Links, paint: Paint, lens: Lens, first: u32, end: u32, height: u32) -> Strip {
     let count = (end - first).to_u64() * height.to_u64()
     let pixels = Vec.with_capacity<u8>(count)
     for _ in 0..count { pixels.push(0) }
     let picture = Picture { width: end - first, height, pixels, holes: 0, first }
-    let strip = Strip { picture, steps: [], runs: [], starts: [0] }
-    for column in first..end { draw_column(mut strip, map, paint, lens, column) }
+    let strip = Strip { picture, lenses: [lens.clone()], steps: [], runs: [], starts: [0] }
+    for column in first..end { draw_column(mut strip, map, links, paint, column) }
     strip
 }
 
 /// Draws what lies in front of the rooms, column by column.
-priv fn draw_things(mut strip: Strip, things: [Thing], map: resources.map.Map, paint: Paint, lens: Lens) {
+priv fn draw_things(mut strip: Strip, views: [View], map: resources.map.Map, paint: Paint) {
     let starts = strip.starts
     for i in 0..strip.picture.width {
         let column = strip.picture.first + i
-        for number in starts[i.to_u64()]..starts[i.to_u64() + 1] {
+        // The last runs first, as what is behind a link is farther away than what is in front of it.
+        let number = starts[i.to_u64() + 1]
+        while number > starts[i.to_u64()] {
+            number -= 1
             let run = strip.runs[number]
             let steps = strip.steps.view_of()[run.first_step..run.end_step]
-            draw_things_in(mut strip.picture, things, map, paint, lens, column, run, steps)
+            draw_things_in(mut strip.picture, views[run.lens].things, map, paint, views[run.lens].lens, column, run, steps)
         }
     }
 }
@@ -232,20 +240,22 @@ priv fn ray_of(lens: Lens, column: u32) -> Ray {
 }
 
 /// Draws the rooms in one column.
-priv fn draw_column(mut strip: Strip, map: resources.map.Map, paint: Paint, lens: Lens, column: u32) {
+priv fn draw_column(mut strip: Strip, map: resources.map.Map, links: resources.map.Links, paint: Paint, column: u32) {
     let gap = Gap { top: 0, bottom: strip.picture.height.to_i64() }
-    strip.runs.push(Run { sector: lens.eye.sector, depth: 0.0, gap, first_step: 0, end_step: 0 })
+    strip.runs.push(Run { lens: 0, links: 0, sector: strip.lenses[0].eye.sector, depth: 0.0, gap, first_step: 0, end_step: 0 })
     let number = strip.starts[strip.starts.len() - 1]
+    // Each may add further ones for the rooms behind links.
     while number < strip.runs.len() {
-        draw_run(mut strip, map, paint, lens, column, number)
+        draw_run(mut strip, map, links, paint, column, number)
         number += 1
     }
     strip.starts.push(number)
 }
 
 /// Follows one ray from sector to sector.
-priv fn draw_run(mut strip: Strip, map: resources.map.Map, paint: Paint, lens: Lens, column: u32, number: u64) {
+priv fn draw_run(mut strip: Strip, map: resources.map.Map, links: resources.map.Links, paint: Paint, column: u32, number: u64) {
     let run = strip.runs[number]
+    let lens = strip.lenses[run.lens].clone()
     let ray = ray_of(lens, column)
     let gap = run.gap
     let here = run.sector
@@ -256,8 +266,16 @@ priv fn draw_run(mut strip: Strip, map: resources.map.Map, paint: Paint, lens: L
         if gap.top >= gap.bottom || here.to_u64() >= map.sectors.len() { break }
         let sector = map.sectors[here.to_u64()]
         let .Some(hit) = leave(ray, map, sector, depth) else { break }
+        let openings = if run.links < MOST_LINKS { openings_of(map, links, here) } else { Openings { ceiling: false, floor: false } }
+        let drawn = draw_sector(mut strip.picture, map, paint, lens, ray, column, gap, sector, hit, openings)
+        if openings.ceiling {
+            follow(mut strip, map, run, links.above[here.to_u64()], false, here, depth, Gap { top: gap.top, bottom: drawn.ceiling })
+        }
+        if openings.floor {
+            follow(mut strip, map, run, links.below[here.to_u64()], true, here, depth, Gap { top: drawn.floor, bottom: gap.bottom })
+        }
         depth = hit.depth
-        gap = draw_sector(mut strip.picture, map, paint, lens, ray, column, gap, sector, hit)
+        gap = drawn.open
         strip.steps.push(Step { wall: hit.number, sector: here, depth, along: hit.along, open: gap })
         let .Some(next) = hit.wall.next_sector else { break }
         here = next
@@ -272,7 +290,17 @@ priv fn next_sector(map: resources.map.Map, wall: resources.map.Wall) -> Option<
     if number.to_u64() < map.sectors.len() { .Some(map.sectors[number.to_u64()]) } else { .None }
 }
 
-/// Draws ceiling, floor and wall of one sector in one column, and returns the opening that is left.
+/// What is left of a gap after a sector.
+@derive(Copy)
+priv struct Drawn {
+    /// Where one sees on through a portal wall.
+    open: Gap,
+    /// The rows where the ceiling ends and the floor starts.
+    ceiling: i64,
+    floor: i64,
+}
+
+/// Draws ceiling, floor and wall of one sector in one column, but for the surfaces in `openings`.
 priv fn draw_sector(
     mut picture: Picture,
     map: resources.map.Map,
@@ -283,21 +311,27 @@ priv fn draw_sector(
     gap: Gap,
     sector: resources.map.Sector,
     hit: Hit,
-) -> Gap {
+    openings: Openings,
+) -> Drawn {
     let x = ray.x + ray.step_x * hit.depth
     let y = ray.y + ray.step_y * hit.depth
     // Rows where the ceiling ends and the floor starts, kept inside the gap and in this order.
-    let ceiling = row_of(lens, height_at(map, sector, sector.ceiling, x, y), hit.depth, gap.top, gap.bottom)
-    let floor = row_of(lens, height_at(map, sector, sector.floor, x, y), hit.depth, ceiling, gap.bottom)
+    let ceiling_z = height_at(map, sector, sector.ceiling, x, y)
+    let floor_z = height_at(map, sector, sector.floor, x, y)
+    let ceiling = row_of(lens, ceiling_z, hit.depth, gap.top, gap.bottom)
+    // An eye that looks in through a link is beyond that opening, and has it behind the ray.
+    if openings.ceiling && lens.eye.z < ceiling_z { ceiling = gap.top }
+    let floor = row_of(lens, floor_z, hit.depth, ceiling, gap.bottom)
+    if openings.floor && lens.eye.z > floor_z { floor = gap.bottom }
     let behind = next_sector(map, hit.wall)
 
     let through = if hit.wall.has(resources.map.Wall.ONE_WAY) { Option<resources.map.Sector>.None } else { behind }
     let .Some(next) = through else {
-        fill_surface(mut picture, map, paint, lens, ray, column, hit.depth, gap.top, ceiling, sector, sector.ceiling)
+        if !openings.ceiling { fill_surface(mut picture, map, paint, lens, ray, column, hit.depth, gap.top, ceiling, sector, sector.ceiling) }
         let look = wall_look(map, sector, behind, hit, .Whole)
         fill_wall(mut picture, map, paint, lens, column, hit.depth, ceiling, floor, sector, look)
-        fill_surface(mut picture, map, paint, lens, ray, column, hit.depth, floor, gap.bottom, sector, sector.floor)
-        return Gap { top: gap.bottom, bottom: gap.bottom }
+        if !openings.floor { fill_surface(mut picture, map, paint, lens, ray, column, hit.depth, floor, gap.bottom, sector, sector.floor) }
+        return Drawn { open: Gap { top: gap.bottom, bottom: gap.bottom }, ceiling, floor }
     }
     let open = Gap {
         top: row_of(lens, height_at(map, next, next.ceiling, x, y), hit.depth, ceiling, floor),
@@ -307,7 +341,7 @@ priv fn draw_sector(
     if sector.ceiling.has(resources.map.Surface.SKY) && next.ceiling.has(resources.map.Surface.SKY) {
         open.top = gap.top
     } else {
-        fill_surface(mut picture, map, paint, lens, ray, column, hit.depth, gap.top, ceiling, sector, sector.ceiling)
+        if !openings.ceiling { fill_surface(mut picture, map, paint, lens, ray, column, hit.depth, gap.top, ceiling, sector, sector.ceiling) }
         let look = wall_look(map, sector, behind, hit, .Above)
         fill_wall(mut picture, map, paint, lens, column, hit.depth, ceiling, open.top, sector, look)
     }
@@ -317,9 +351,9 @@ priv fn draw_sector(
         open.bottom = std.num.max(open.bottom, open.top)
         let look = wall_look(map, sector, behind, hit, .Below)
         fill_wall(mut picture, map, paint, lens, column, hit.depth, open.bottom, floor, sector, look)
-        fill_surface(mut picture, map, paint, lens, ray, column, hit.depth, floor, gap.bottom, sector, sector.floor)
+        if !openings.floor { fill_surface(mut picture, map, paint, lens, ray, column, hit.depth, floor, gap.bottom, sector, sector.floor) }
     }
-    open
+    Drawn { open, ceiling, floor }
 }
 
 /// The first row whose middle is not above height `z` at this depth, kept between `least` and `most`.

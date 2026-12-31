@@ -73,13 +73,20 @@ A translucent sprite or masked wall is mixed with what is already drawn behind i
 
 A surface that shows the sky has no height: its pictures lie side by side around the viewer, once around the horizon, and only the viewing angle counts. One row of the picture is one of 200 rows of the view, and the middle of the picture lies on the horizon. The map chooses between columns spread evenly and columns in their true direction. Between two sectors that both show the sky no edge is drawn. Reference: `parascan` in NBlood.
 
+### Links
+
+Where a ray meets a floor or ceiling that shows the room behind a [link](../glossary.md#the-engine-and-the-map) (tile 504), the rows of that surface stay open. A further ray then fills only those rows. It starts in the linked room, as deep as the first one came into the sector, with the eye moved as far as the two markers lie apart. It may meet further links, up to 32 in a row, as some maps link rooms in a circle. The things in the linked room are drawn before those in front of the link. The upper floor decides whether one sees through in both directions. Reference: `InitMirrors` and `DoRoomOverRoom` in NBlood.
+
+* NBlood draws the whole view once for each link and covers it with the nearer rooms. It names two limits: no links seen through other links' rooms, and no links and mirrors at once. Ours has neither, which is a deliberate difference.
+* A creature that stands in a link shows only the part on its own side. The original draws the rest in the other room (`sub_557C4`). To do once creatures move.
+
 ### Darkness
 
 Each color goes through a shade table of 64 steps, from bright to black. A surface's own shade gives the first step, and each 524,288 units of depth, divided by the map's visibility (often 800), add one. A sector can multiply this. Depth is measured straight ahead, not along the line of sight, so a wall one faces is evenly dark. The table is chosen by the palette number of the wall, floor or ceiling, which also recolors it. References: `getpalookup`, `prepwall` and `setup_globals_wall2` in NBlood.
 
 ### Rules
 
-* Drawing starts from the sector the camera is in and continues through portal walls. Rooms linked above and below, water surfaces and mirrors continue the view elsewhere.
+* Drawing starts from the sector the camera is in and continues through portal walls. Links and mirrors continue the view elsewhere. Water surfaces do so only where the map says, as most show a solid picture.
 * Leaving out hidden parts must err on the side of drawing: a visible surface left out is a hole.
 * Follow the drawn heights and positions, not the stored ones. An opening door must not show its room a frame late.
 * Only fully opaque surfaces hide others. Masked walls, translucent surfaces and sky do not.

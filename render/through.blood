@@ -1,0 +1,88 @@
+/// Continues a view in the room behind a link. As `DoRoomOverRoom` in NBlood, but ray by ray, so that
+/// one also sees links through links.
+namespace render
+
+/// The tile that stands for a view of another room (`kMirrorTile`).
+priv const SEE_BEYOND: u16 = 504
+
+/// So many links in a row can be seen through. Some maps link rooms in a circle (`nRORLimit`).
+priv const MOST_LINKS: u32 = 32
+
+/// Which surfaces of a sector show the room behind a link.
+@derive(Copy)
+priv struct Openings { ceiling: bool, floor: bool }
+
+priv fn openings_of(map: resources.map.Map, links: resources.map.Links, number: u16) -> Openings {
+    let sector = map.sectors[number.to_u64()]
+    // The upper room decides for both, as in `InitMirrors`.
+    Openings {
+        ceiling: links.above[number.to_u64()] is .Some(link) && shows_beyond(map.sectors[link.sector.to_u64()].floor)
+            && !sector.ceiling.has(resources.map.Surface.SKY),
+        floor: links.below[number.to_u64()] is .Some(_) && shows_beyond(sector.floor),
+    }
+}
+
+priv fn shows_beyond(floor: resources.map.Surface) -> bool {
+    floor.picture == SEE_BEYOND && !floor.has(resources.map.Surface.SKY)
+}
+
+/// Leaves rows for a ray that goes on behind a link, from where the ray of `run` came to at `depth`.
+priv fn follow(mut strip: Strip, map: resources.map.Map, run: Run, linked: Option<resources.map.Link>, down: bool, number: u16, depth: f64, gap: Gap) {
+    let .Some(link) = linked else { return }
+    if gap.top >= gap.bottom { return }
+    let lens = lens_beyond(strip.lenses[run.lens], map, link, down, number)
+    let place = place_of_lens(mut strip.lenses, lens)
+    strip.runs.push(Run { lens: place, links: run.links + 1, sector: link.sector, depth, gap, first_step: 0, end_step: 0 })
+}
+
+/// The same view from as far away from the other room as the eye is from this one.
+priv fn lens_beyond(lens: Lens, map: resources.map.Map, link: resources.map.Link, down: bool, number: u16) -> Lens {
+    let sector = map.sectors[number.to_u64()]
+    let other = map.sectors[link.sector.to_u64()]
+    let here = pass_height(map, sector, if down { sector.floor } else { sector.ceiling }, link.here, link.here.x.to_f64(), link.here.y.to_f64())
+    let there = pass_height(map, other, if down { other.ceiling } else { other.floor }, link.there, link.there.x.to_f64(), link.there.y.to_f64())
+    let eye = Eye {
+        x: lens.eye.x + (link.there.x.to_f64() - link.here.x.to_f64()),
+        y: lens.eye.y + (link.there.y.to_f64() - link.here.y.to_f64()),
+        z: lens.eye.z + (there - here),
+        sector: link.sector,
+        ..lens.eye
+    }
+    Lens { eye, ..lens }
+}
+
+/// The number of a lens among others, where it is added if it is new.
+priv fn place_of_lens(mut lenses: Vec<Lens>, lens: Lens) -> u64 {
+    for i in 0..lenses.len() {
+        let eye = lenses[i].eye
+        if eye.x == lens.eye.x && eye.y == lens.eye.y && eye.z == lens.eye.z { return i }
+    }
+    lenses.push(lens.clone())
+    lenses.len() - 1
+}
+
+/// What one eye sees in the whole picture: the one that looks, or one moved behind a link.
+priv struct View { lens: Lens, things: Vec<Thing> }
+
+/// Gathers what the strips see. From then on their runs count the lenses as the views do.
+priv fn gather(map: resources.map.Map, paint: Paint, mut strips: Vec<Strip>) -> Vec<View> {
+    let lenses: Vec<Lens> = []
+    // For each lens and sector whether a ray reached it.
+    let reached: Vec<Vec<bool>> = []
+    for i in 0..strips.len() {
+        let places: Vec<u64> = []
+        for lens in strips[i].lenses { places.push(place_of_lens(mut lenses, lens)) }
+        while reached.len() < lenses.len() { reached.push(Vec.filled<bool>(map.sectors.len(), false)) }
+        for j in 0..strips[i].runs.len() {
+            let run = strips[i].runs[j]
+            let place = places[run.lens]
+            strips[i].runs[j].lens = place
+            for k in run.first_step..run.end_step { reached[place][strips[i].steps[k].sector.to_u64()] = true }
+        }
+    }
+    let views: Vec<View> = []
+    for i in 0..lenses.len() {
+        views.push(View { lens: lenses[i].clone(), things: find_things(map, paint, lenses[i], reached[i]) })
+    }
+    views
+}
