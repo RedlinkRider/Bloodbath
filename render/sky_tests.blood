@@ -1,0 +1,94 @@
+/// The maps and pictures here are made up. In a picture 200 high, one row shows one row of the sky.
+namespace render
+
+/// The square under a sky of four tiles, each 4 wide and 16 high, in the order 10, 12, 11, 13.
+priv fn under_sky(shape: u8) -> resources.map.Map {
+    let map = square()
+    map.sky = resources.map.Sky { shape, order: [0, 2, 1, 3] }
+    map.sectors[0].ceiling.flags = resources.map.Surface.SKY
+    map
+}
+
+/// The color at column x and row y of tile 10 is `x * 16 + y`; each further tile adds 64.
+priv fn sky_tiles() -> Paint {
+    let paint = Paint.new()
+    for number in 0u8..4 {
+        let tile = numbered(4, 16)
+        for i in 0..tile.pixels.len() { tile.pixels[i] += number * 64 }
+        paint.put_tile(10 + number.to_u16(), move tile)
+    }
+    paint
+}
+
+/// The sky in column `x` and row 10, which is 89.5 rows above the horizon.
+priv fn sky_at(map: resources.map.Map, angle: f64, x: u64) -> u8 {
+    at(draw(map, sky_tiles(), looking(angle), 400, 200), x, 10)
+}
+
+test "the sky goes once around in the order of its tiles" {
+    let map = under_sky(resources.map.Sky.FLAT)
+    // The middle of the picture, row 8, is at the horizon, so row 10 of the view shows row -82, or 14.
+    assert sky_at(map, 0.0, 200) == 14
+    // 16 columns to a full turn, 128 steps of the angle each.
+    assert sky_at(map, 128.0, 200) == 16 + 14
+    assert sky_at(map, 512.0, 200) == 128 + 14
+    assert sky_at(map, 1024.0, 200) == 64 + 14
+    assert sky_at(map, 1920.0, 200) == 192 + 48 + 14
+}
+
+test "the sky does not depend on heights and places" {
+    let map = under_sky(resources.map.Sky.ROUND)
+    let eye = looking(300.0)
+    let far = Eye { x: 50.0, y: -50.0, z: -900.0, ..eye }
+    assert at(draw(map, sky_tiles(), far, 400, 200), 150, 0) == at(draw(map, sky_tiles(), eye, 400, 200), 150, 0)
+}
+
+test "the shape of the sky counts towards the sides" {
+    // Column 262 is 120 steps to the right if they are spread evenly, but its real direction is 143.
+    assert sky_at(under_sky(resources.map.Sky.FLAT), 0.0, 262) == 14
+    assert sky_at(under_sky(resources.map.Sky.ROUND), 0.0, 262) == 16 + 14
+    // Column 333 is an eighth of a turn to the right. There a tube shows only 0.707 times as many rows.
+    assert sky_at(under_sky(resources.map.Sky.ROUND), 0.0, 333) == 32 + 14
+    assert sky_at(under_sky(resources.map.Sky.TUBE), 0.0, 333) == 32 + 8
+}
+
+test "offsets move the sky's pictures" {
+    let map = under_sky(resources.map.Sky.FLAT)
+    map.sectors[0].ceiling = resources.map.Surface { x_offset: 5, y_offset: 32, ..map.sectors[0].ceiling }
+    // 5 columns further is column 1 of the same tile, and an eighth of the height is 2 rows.
+    assert sky_at(map, 0.0, 200) == 16
+}
+
+test "offsets of a sky count in the next power of two" {
+    let map = under_sky(resources.map.Sky.FLAT)
+    map.sectors[0].ceiling.y_offset = 128
+    let paint = Paint.new()
+    paint.put_tile(10, numbered(4, 12))
+    // Half of 16 rows, not of 12: row 6 + 8 - 90 is -76, or 4.
+    assert at(draw(map, paint, looking(0.0), 400, 200), 200, 10) == 4
+}
+
+test "the sky is a little darker than its shade" {
+    let sector = square().sectors[0]
+    assert sky_step(sector, 3, 1.0) == 5
+    assert sky_step(sector, 3, 0.9) == 4
+    assert sky_step(sector, -9, 1.0) == 0
+    let dark = resources.map.Sector { visibility: 16, ..sector }
+    assert sky_step(dark, 3, 1.0) == 7
+}
+
+test "a sky without pictures shows flat colors" {
+    let map = under_sky(resources.map.Sky.FLAT)
+    let paint = Paint.new()
+    paint.put_tile(10, numbered(4, 16))
+    assert at(draw(map, paint, looking(512.0), 400, 200), 200, 10) == CEILING
+    map.sky.order = []
+    assert at(draw(map, sky_tiles(), looking(0.0), 400, 200), 200, 10) == CEILING
+}
+
+test "lists the tiles of the sky" {
+    let map = under_sky(resources.map.Sky.FLAT)
+    assert tiles_of(map).view_of()[..4] == [10u16, 11, 12, 13]
+    map.sky.order = [-20]
+    assert tiles_of(map)[0] == 0
+}

@@ -1,0 +1,62 @@
+/// Draws the sky: pictures side by side around the viewer, too far away for steps to matter.
+/// Placement as in `parascan` of NBlood.
+namespace render
+
+/// How many of the 200 rows of the original's screen the sky's pictures are made for.
+priv const SKY_ROWS: f64 = 200.0
+
+/// A tile of the sky, `more` after the one of the surface.
+priv fn sky_tile(first: u16, more: i16) -> u16 {
+    std.num.clamp(first.to_i32() + more.to_i32(), 0, 0xffff).to_u16()
+}
+
+/// Draws rows `from` up to but not including `to` of a floor or ceiling that shows the sky.
+priv fn fill_sky(
+    mut picture: Picture,
+    map: resources.map.Map,
+    paint: Paint,
+    lens: Lens,
+    column: u32,
+    from: i64,
+    to: i64,
+    sector: resources.map.Sector,
+    surface: resources.map.Surface,
+) {
+    if from >= to { return }
+    let color = flat_color(surface.picture)
+    let .Some(first) = tile_of(paint, surface.picture) else { return fill(mut picture, column, from, to, color) }
+    let aside = (column.to_f64() + COLUMN_MIDDLE - lens.middle_x) / lens.scale_x
+    // From the middle of a 4 by 3 picture to its side is 1, and an eighth of a turn.
+    let turn = if map.sky.shape == resources.map.Sky.FLAT { aside * 256.0 } else { aside.atan() * 1024.0 / std.f64.PI }
+    let count = map.sky.order.len().to_i64()
+    if count == 0 { return fill(mut picture, column, from, to, color) }
+    let width = first.width.to_i64()
+    let across = ((lens.eye.angle + turn) / 2048.0 * (count * width).to_f64()).floor().to_i64().rem_floor(count * width)
+    let .Some(tile) = tile_of(paint, sky_tile(surface.picture, map.sky.order[(across / width).to_u64()])) else {
+        return fill(mut picture, column, from, to, color)
+    }
+    // QUIRK: the offset moves each picture within itself, and does not turn the whole sky.
+    let x = (across % width + surface.x_offset.to_i64()).rem_floor(tile.width.to_i64()).to_u16()
+
+    let shrink = if map.sky.shape == resources.map.Sky.TUBE { 1.0 / (1.0 + aside * aside).sqrt() } else { 1.0 }
+    let step = sky_step(sector, surface.shade, shrink)
+    // The middle of the picture lies on the horizon, before the offset.
+    let middle = tile.height.to_f64() / 2.0 + (surface.y_offset.to_i64() * repeat_rows(tile)).to_f64() / 256.0
+    let by_row = SKY_ROWS / picture.height.to_f64() * shrink
+    let row = from
+    while row < to {
+        let y = (middle + (row.to_f64() + 0.5 - lens.horizon_y) * by_row).floor().to_i64()
+        picture.pixels[row.to_u64() * picture.width.to_u64() + column.to_u64()] =
+            shaded(paint, surface.palette, step, color_upright(tile, x, y))
+        row += 1
+    }
+}
+
+/// How dark the sky is. The level's visibility does not count, only the sector's own.
+priv fn sky_step(sector: resources.map.Sector, shade: i8, shrink: f64) -> u8 {
+    // QUIRK: the original darkens the sky as if it were near: by 2 steps in most sectors, but by 1
+    // for the shape `TUBE`, whose middle column alone reaches 2.
+    let here = if sector.visibility == 0 { 16u32 } else { (sector.visibility.to_u32() + 16) & 0xff }
+    let steps = (2.0 * shrink * here.to_f64() / 16.0).floor()
+    std.num.clamp(shade.to_f64() + steps, 0.0, (resources.shade.STEPS - 1).to_f64()).to_u8()
+}

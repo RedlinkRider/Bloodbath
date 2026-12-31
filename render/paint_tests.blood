@@ -10,6 +10,16 @@ priv fn counting_table(more: u64) -> resources.shade.Table fails { resources.sha
     resources.shade.Table.from_vec(bytes)?
 }
 
+test "a picture of odd height is filled up with its next columns" {
+    let tile = numbered(3, 5)
+    assert repeat_rows(tile) == 8 && repeat_rows(numbered(1, 16)) == 16
+    assert color_upright(tile, 1, 4) == 0x14
+    assert color_upright(tile, 1, 5) == 0x20
+    assert color_upright(tile, 1, 8) == 0x10 && color_upright(tile, 1, -8) == 0x10
+    // The original reads whatever lies in memory after the last column.
+    assert color_upright(tile, 2, 5) == 0x00
+}
+
 test "distance and shade darken" {
     let map = square()
     map.visibility = 1024

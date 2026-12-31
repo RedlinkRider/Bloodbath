@@ -76,9 +76,7 @@ priv fn fill_wall(
     sector: resources.map.Sector,
     look: WallLook,
 ) {
-    let slot = look.picture.to_u64()
-    if slot >= paint.tiles.len() { return fill(mut picture, column, from, to, flat_color(look.picture)) }
-    let .Some(tile) = paint.tiles[slot] else { return fill(mut picture, column, from, to, flat_color(look.picture)) }
+    let .Some(tile) = tile_of(paint, look.picture) else { return fill(mut picture, column, from, to, flat_color(look.picture)) }
     let x = look.x.rem_floor(tile.width.to_i64()).to_u16()
     let step = step_at(map, sector, look.shade, depth)
     let row = from

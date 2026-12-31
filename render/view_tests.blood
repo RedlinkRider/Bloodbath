@@ -238,7 +238,12 @@ test "survives damaged maps" (seed: u64, mut t: std.Tape) {
             4 => { map.walls[wall].y = map.walls[t.pick(map.walls.len())].y },
             5 => { map.sectors[sector].first_wall = number },
             6 => { map.sectors[sector].wall_count = 0xffff },
-            7 => { map.sectors[sector].floor.z = far },
+            7 => {
+                map.sectors[sector].floor.z = far
+                map.sectors[sector].floor.flags = resources.map.Surface.SKY
+                map.sky.order = [std.i16.MAX, std.i16.MIN]
+                map.sky.shape = number.to_u8()
+            },
             _ => {
                 map.sectors[sector].ceiling.flags = resources.map.Surface.SLOPED
                 map.sectors[sector].ceiling.slope = if far < 0 { std.i16.MIN } else { std.i16.MAX }

@@ -48,11 +48,9 @@ test "a sloped floor is met where it really is" {
     assert at(picture, 200, 299) == 0x7b
 }
 
-test "a ceiling shows its picture and a sky does not yet" {
+test "a ceiling shows its picture" {
     let map = square()
     let paint = numbered_tiles(10)
     // As the floor above, 80.3 units ahead.
     assert at(draw(map, paint, looking(0.0), 400, 300), 200, 0) == 0x5f
-    map.sectors[0].ceiling.flags = resources.map.Surface.SKY
-    assert at(draw(map, paint, looking(0.0), 400, 300), 200, 0) == CEILING
 }

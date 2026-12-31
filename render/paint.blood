@@ -12,9 +12,30 @@ pub fn Paint.put_tile(mut p: Paint, number: u16, move tile: resources.art.Tile) 
     p.tiles[number.to_u64()] = .Some(move tile)
 }
 
+/// The picture of a tile, or `.None` if it is missing.
+priv fn tile_of(paint: Paint, number: u16) -> Option<view resources.art.Tile> {
+    if number.to_u64() >= paint.tiles.len() { return .None }
+    if paint.tiles[number.to_u64()] is .Some(tile) { return .Some(tile) }
+    .None
+}
+
 pub fn Paint.put_table(mut p: Paint, palette: u8, move table: resources.shade.Table) {
     while p.tables.len() <= palette.to_u64() { p.tables.push(.None) }
     p.tables[palette.to_u64()] = .Some(move table)
+}
+
+/// How many rows upright pictures take before they repeat: the next power of two.
+priv fn repeat_rows(tile: resources.art.Tile) -> i64 {
+    let rows: i64 = 1
+    while rows < tile.height.to_i64() { rows *= 2 }
+    rows
+}
+
+/// The color of an upright picture at a row that may lie outside it.
+priv fn color_upright(tile: resources.art.Tile, x: u16, row: i64) -> u8 {
+    // QUIRK: a picture whose height is no power of two is filled up with its next columns.
+    let at = x.to_u64() * tile.height.to_u64() + row.rem_floor(repeat_rows(tile)).to_u64()
+    tile.pixels[at % tile.pixels.len()]
 }
 
 /// A color after darkening and recoloring.
@@ -38,12 +59,16 @@ priv fn step_at(map: resources.map.Map, sector: resources.map.Sector, shade: i8,
     std.num.clamp(shade.to_f64() + steps.floor(), 0.0, (resources.shade.STEPS - 1).to_f64()).to_u8()
 }
 
-/// The numbers of the tiles on a map's walls, floors and ceilings, each once, in rising order.
+/// The numbers of the tiles on a map's walls, floors and ceilings and in its sky, each once, in
+/// rising order.
 pub fn tiles_of(map: resources.map.Map) -> Vec<u16> {
     let numbers: Vec<u16> = []
     for sector in map.sectors {
-        numbers.push(sector.ceiling.picture)
-        numbers.push(sector.floor.picture)
+        for surface in [sector.ceiling, sector.floor] {
+            numbers.push(surface.picture)
+            if !surface.has(resources.map.Surface.SKY) { continue }
+            for more in map.sky.order { numbers.push(sky_tile(surface.picture, more)) }
+        }
     }
     for wall in map.walls {
         numbers.push(wall.picture)

@@ -49,6 +49,10 @@ Decided on 2026-12-31. For each column of the picture a ray leaves the eye. In e
 * Alternatives: sorting whole walls from near to far, as the Build engine does, which draws long walls with less work but has cases that cannot be ordered; and drawing triangles with a depth buffer, which suits a graphics card. Compare speed before changing.
 * The view spans 90 degrees sideways in a 4:3 picture, and more in a wider one. Heights look 0.96 times as large as widths, as in the original at 320x200: 128 rows for each 160 columns, on a screen whose pixels were 1.2 times as high as wide. NBlood rounds this to 1. The horizon lies at 90 of 200 rows, a little above the middle, as in the original (`defaultHoriz`).
 
+### Sky
+
+A surface that shows the sky has no height: its pictures lie side by side around the viewer, once around the horizon, and only the viewing angle counts. One row of the picture is one of 200 rows of the view, and the middle of the picture lies on the horizon. The map chooses between columns spread evenly and columns in their true direction. Between two sectors that both show the sky no edge is drawn. Reference: `parascan` in NBlood.
+
 ### Darkness
 
 Each color goes through a shade table of 64 steps, from bright to black. A surface's own shade gives the first step, and each 524,288 units of depth, divided by the map's visibility (often 800), add one. A sector can multiply this. Depth is measured straight ahead, not along the line of sight, so a wall one faces is evenly dark. The table is chosen by the palette number of the wall, floor or ceiling, which also recolors it. References: `getpalookup`, `prepwall` and `setup_globals_wall2` in NBlood.
@@ -60,7 +64,7 @@ Each color goes through a shade table of 64 steps, from bright to black. A surfa
 * Follow the drawn heights and positions, not the stored ones. An opening door must not show its room a frame late.
 * Only fully opaque surfaces hide others. Masked walls, translucent surfaces and sky do not.
 * Keep tiles as palette indexes and shade through the game's lookup tables, so light and color match. Consider true color as an addition.
-* Record how sky, slopes, voxels, masked walls, shading, translucency and mirrors are drawn as each is built, with the alternatives considered.
+* Record how slopes, voxels, masked walls, shading, translucency and mirrors are drawn as each is built, with the alternatives considered.
 
 ## Screens
 

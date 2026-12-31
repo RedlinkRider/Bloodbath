@@ -56,12 +56,10 @@ priv fn fill_surface(
     surface: resources.map.Surface,
 ) {
     if from >= to { return }
-    let slot = surface.picture.to_u64()
-    // TODO: draw the sky's picture.
-    if surface.has(resources.map.Surface.SKY) || slot >= paint.tiles.len() {
-        return fill(mut picture, column, from, to, flat_color(surface.picture))
+    if surface.has(resources.map.Surface.SKY) {
+        return fill_sky(mut picture, map, paint, lens, column, from, to, sector, surface)
     }
-    let .Some(tile) = paint.tiles[slot] else {
+    let .Some(tile) = tile_of(paint, surface.picture) else {
         return fill(mut picture, column, from, to, flat_color(surface.picture))
     }
     let axes = axes_of(map, sector, surface)

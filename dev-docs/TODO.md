@@ -9,7 +9,7 @@ Keep near-term items concrete. Keep distant items coarse until their prerequisit
 Work through these in order. Expand a step only when it becomes active.
 
 - [ ] Draw the map in 3D and walk around in it. `bloodbath dev view` draws walls, floors and ceilings.
-  - [ ] Draw sprites, masked walls and the sky.
+  - [ ] Draw sprites and masked walls.
   - [ ] Draw the rooms seen through links, water and mirrors. Player 1 starts E1M1 in a shaft that such a link leads out of.
   - [ ] Walk around, once there is a window.
 - [ ] Add channels, the numbered messages map objects send each other, and use them for doors, switches and lifts.
