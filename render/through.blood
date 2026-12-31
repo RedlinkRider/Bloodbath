@@ -1,24 +1,26 @@
-/// Continues a view in the room behind a link. As `DoRoomOverRoom` in NBlood, but ray by ray, so that
-/// one also sees links through links.
+/// Continues a view in the room behind a link, or in a mirror. As `DrawMirrors` in NBlood, but ray by
+/// ray, so that one also sees links and mirrors through each other.
 namespace render
 
-/// The tile that stands for a view of another room (`kMirrorTile`).
+/// The tile that stands for a view of another room, and on a wall for a mirror (`kMirrorTile`).
 priv const SEE_BEYOND: u16 = 504
 
-/// So many links in a row can be seen through. Some maps link rooms in a circle (`nRORLimit`).
+/// So many links and mirrors in a row can be seen through. Some maps link rooms in a circle, and
+/// mirrors can face each other (`nRORLimit`).
 priv const MOST_LINKS: u32 = 32
 
-/// Which surfaces of a sector show the room behind a link.
+/// Which surfaces of a sector show the room behind a link, and whether the wall ahead is a mirror.
 @derive(Copy)
-priv struct Openings { ceiling: bool, floor: bool }
+priv struct Openings { ceiling: bool, floor: bool, mirror: bool }
 
-priv fn openings_of(map: resources.map.Map, links: resources.map.Links, number: u16) -> Openings {
+priv fn openings_of(map: resources.map.Map, links: resources.map.Links, number: u16, wall: resources.map.Wall) -> Openings {
     let sector = map.sectors[number.to_u64()]
     // The upper room decides for both, as in `InitMirrors`.
     Openings {
         ceiling: links.above[number.to_u64()] is .Some(link) && shows_beyond(map.sectors[link.sector.to_u64()].floor)
             && !sector.ceiling.has(resources.map.Surface.SKY),
         floor: links.below[number.to_u64()] is .Some(_) && shows_beyond(sector.floor),
+        mirror: wall.picture == SEE_BEYOND,
     }
 }
 
@@ -32,7 +34,42 @@ priv fn follow(mut strip: Strip, map: resources.map.Map, run: Run, linked: Optio
     if gap.top >= gap.bottom { return }
     let lens = lens_beyond(strip.lenses[run.lens], map, link, down, number)
     let place = place_of_lens(mut strip.lenses, lens)
-    strip.runs.push(Run { lens: place, links: run.links + 1, sector: link.sector, depth, gap, first_step: 0, end_step: 0 })
+    strip.runs.push(Run { lens: place, links: run.links + 1, mirror: .None, sector: link.sector, depth, gap, first_step: 0, end_step: 0 })
+}
+
+/// Leaves rows for a ray that comes back from a mirror into the same sector.
+priv fn reflect(mut strip: Strip, run: Run, hit: Hit, sector: u16, gap: Gap) {
+    if gap.top >= gap.bottom { return }
+    let lens = lens_mirrored(strip.lenses[run.lens], hit.wall, hit.end)
+    let place = place_of_lens(mut strip.lenses, lens)
+    strip.runs.push(Run { lens: place, links: run.links + 1, mirror: .Some(hit.number), sector, depth: hit.depth, gap, first_step: 0, end_step: 0 })
+}
+
+/// The view from as far behind a mirror as the eye is in front of it. What such an eye sees is right
+/// once left and right are swapped. As in `renderPrepareMirror` of NBlood.
+priv fn lens_mirrored(lens: Lens, wall: resources.map.Wall, end: resources.map.Wall) -> Lens {
+    let run_x = end.x.to_f64() - wall.x.to_f64()
+    let run_y = end.y.to_f64() - wall.y.to_f64()
+    let length = (run_x * run_x + run_y * run_y).sqrt()
+    let along_x = run_x / length
+    let along_y = run_y / length
+    let from_x = lens.eye.x - wall.x.to_f64()
+    let from_y = lens.eye.y - wall.y.to_f64()
+    let from = 2.0 * (from_x * along_x + from_y * along_y)
+    let ahead = 2.0 * (lens.forward_x * along_x + lens.forward_y * along_y)
+    let eye = Eye {
+        x: wall.x.to_f64() + from * along_x - from_x,
+        y: wall.y.to_f64() + from * along_y - from_y,
+        angle: along_y.atan2(along_x) * 2048.0 / std.f64.PI - lens.eye.angle,
+        ..lens.eye
+    }
+    Lens {
+        eye,
+        mirrored: !lens.mirrored,
+        forward_x: ahead * along_x - lens.forward_x,
+        forward_y: ahead * along_y - lens.forward_y,
+        ..lens
+    }
 }
 
 /// The same view from as far away from the other room as the eye is from this one.
@@ -55,13 +92,13 @@ priv fn lens_beyond(lens: Lens, map: resources.map.Map, link: resources.map.Link
 priv fn place_of_lens(mut lenses: Vec<Lens>, lens: Lens) -> u64 {
     for i in 0..lenses.len() {
         let eye = lenses[i].eye
-        if eye.x == lens.eye.x && eye.y == lens.eye.y && eye.z == lens.eye.z { return i }
+        if eye.x == lens.eye.x && eye.y == lens.eye.y && eye.z == lens.eye.z && eye.angle == lens.eye.angle { return i }
     }
     lenses.push(lens.clone())
     lenses.len() - 1
 }
 
-/// What one eye sees in the whole picture: the one that looks, or one moved behind a link.
+/// What one eye sees in the whole picture: the one that looks, or one moved behind a link or mirror.
 priv struct View { lens: Lens, things: Vec<Thing> }
 
 /// Gathers what the strips see. From then on their runs count the lenses as the views do.

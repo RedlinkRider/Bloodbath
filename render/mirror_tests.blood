@@ -1,0 +1,121 @@
+/// The maps here are made up. The eye stands in the middle of the square of `view_tests.blood`, whose
+/// right wall, 100 units ahead, is a mirror.
+namespace render
+
+/// The square with a mirror instead of one of its walls.
+priv fn mirrored(wall: u64) -> resources.map.Map {
+    let map = square()
+    map.walls[wall].picture = SEE_BEYOND
+    map
+}
+
+/// The room as it seems to be in the mirror: it goes on for 200 units, up to a second left wall.
+priv fn unfolded() -> resources.map.Map {
+    let map = empty_map()
+    add_room(mut map, -100, -100, 300, 100, -1000, 1000)
+    map.walls[1].picture = map.walls[3].picture
+    map
+}
+
+test "a mirror shows the room behind the eye" {
+    let picture = draw_flat(mirrored(1), looking(0.0), 400, 300)
+    // The left wall seems to be 300 units away: 40 rows up and down, and 67 columns to both sides.
+    assert at(picture, 200, 109) == CEILING && at(picture, 200, 110) == 34 && at(picture, 200, 190) == FLOOR
+    assert at(picture, 132, 150) == 31 && at(picture, 268, 150) == 33
+    assert picture.pixels == draw_flat(unfolded(), looking(0.0), 400, 300).pixels && picture.holes == 0
+}
+
+test "a mirror hides a room behind it" {
+    let map = two_rooms()
+    map.walls[1].picture = SEE_BEYOND
+    assert drawn(with_sprite(map, sprite_at(150, 0, 1))).pixels == drawn(mirrored(1)).pixels
+}
+
+test "things look the wrong way round in a mirror" {
+    let paint = Paint.new()
+    paint.put_tile(PICTURE, numbered(8, 12))
+    // One behind the eye that faces it, and one that hangs across the room and looks along it.
+    let map = mirrored(1)
+    map.sprites = [sprite_at(-50, 20, 0), hanging_at(-60, -40, 0)]
+    let far = unfolded()
+    let turned = hanging_at(260, -40, 0)
+    far.sprites = [
+        resources.map.Sprite { flags: resources.map.Sprite.CENTERED | resources.map.Sprite.FLIP_X, ..sprite_at(250, 20, 0) },
+        resources.map.Sprite { angle: 1024 - turned.angle, flags: turned.flags | resources.map.Sprite.FLIP_X, ..turned },
+    ]
+    let picture = draw(map, paint, looking(0.0), 400, 300)
+    assert picture.pixels == draw(far, paint, looking(0.0), 400, 300).pixels
+    assert picture.pixels != draw(mirrored(1), paint, looking(0.0), 400, 300).pixels
+}
+
+test "a slanted mirror shows what is beside the eye" {
+    // It lies on the line from the lower left to the upper right.
+    let map = square()
+    map.walls[1].x = 50
+    map.walls[1].y = -50
+    map.walls[1].picture = SEE_BEYOND
+    map.walls[2].x = -50
+    map.walls[2].y = 50
+    // 60 units ahead of this eye it turns the view towards the top wall.
+    let picture = draw_flat(map, Eye { x: -30.0, y: -30.0, ..looking(0.0) }, 400, 300)
+    assert at(picture, 200, 150) == 31 && picture.holes == 0
+}
+
+test "a thing behind a mirror is not in it" {
+    // It is said to be in the room, but stands between the mirror and the reflected eye.
+    let map = mirrored(1)
+    let without = drawn(map)
+    assert drawn(with_sprite(map, sprite_at(150, 0, 0))).pixels == without.pixels
+    assert drawn(with_sprite(map, sprite_at(-50, 0, 0))).pixels != without.pixels
+}
+
+test "a mirror shows the sky the wrong way round" {
+    for shape in [resources.map.Sky.FLAT, resources.map.Sky.ROUND, resources.map.Sky.TUBE] {
+        let map = under_sky(shape)
+        // What is behind the eye, with the wall there as far away as it seems in the mirror.
+        let long = map.clone()
+        long.walls[0].x = -300
+        long.walls[3].x = -300
+        let behind = draw(long, sky_tiles(), looking(1024.0), 400, 300)
+        map.walls[1].picture = SEE_BEYOND
+        let picture = draw(map, sky_tiles(), looking(0.0), 400, 300)
+        let same = 0u32
+        for x in 0u64..400 {
+            if at(picture, x, 60) == at(behind, 399 - x, 60) { same += 1 }
+        }
+        // Rays run a little beside the middle of their columns, so an edge may be off by one.
+        assert same > 390
+    }
+}
+
+test "mirrors that face each other come to an end" {
+    let map = mirrored(1)
+    map.walls[3].picture = SEE_BEYOND
+    let picture = draw_flat(map, looking(0.0), 400, 300)
+    // After 32 mirrors the tile itself shows, 6,500 units away.
+    assert at(picture, 200, 150) == STAND_IN && picture.holes == 0
+    assert at(picture, 180, 150) == 31
+}
+
+test "links and mirrors show in each other" {
+    let map = tower(2)
+    map.walls[1].picture = SEE_BEYOND
+    let picture = draw_flat(map, within(0, 0.0), 400, 300)
+    // In the mirror the left wall, below it that of the lower room. Below the mirror the lower room.
+    assert at(picture, 200, 39) == 34 && at(picture, 200, 40) == 38 && at(picture, 200, 119) == 38
+    assert at(picture, 200, 120) == 36
+    map.walls[5].picture = SEE_BEYOND
+    // With a mirror there too, one sees down to the lower floor.
+    assert at(draw_flat(map, within(0, 0.0), 400, 300), 200, 130) == FLOOR
+}
+
+test "several cores draw the same in mirrors" {
+    provide { std.tasks.PoolTasks } {
+        let paint = Paint.new()
+        paint.put_tile(PICTURE, numbered(8, 12))
+        let map = mirrored(1)
+        map.walls[2].picture = SEE_BEYOND
+        map.sprites = [sprite_at(-50, 20, 0), hanging_at(-60, -40, 0)]
+        for turn in 0u32..8 { assert same_on_cores(map, paint, looking(turn.to_f64() * 200.0), 397, 150) }
+    }
+}

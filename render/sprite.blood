@@ -224,6 +224,13 @@ priv fn beside(wall: resources.map.Wall, end: resources.map.Wall, thing: Thing) 
     along_x * (thing.y.to_f64() - wall.y.to_f64()) - along_y * (thing.x.to_f64() - wall.x.to_f64())
 }
 
+/// Whether a thing is in the sector of a wall and not behind it, as seen from the wall.
+priv fn is_before(map: resources.map.Map, number: u32, thing: Thing) -> bool {
+    let wall = map.walls[number.to_u64()]
+    let .Some(end) = map.wall_end(wall) else { return false }
+    beside(wall, end, thing) > 0.0
+}
+
 /// How deep the ends of a wall lie, or the places where it leaves the view.
 priv fn visible_depths(lens: Lens, wall: resources.map.Wall, end: resources.map.Wall) -> (f64, f64) {
     let start_depth = depth_of(lens, wall.x, wall.y)
@@ -250,7 +257,7 @@ priv fn meet(lens: Lens, paint: Paint, thing: Thing, column: u32) -> Option<Meet
     let across: f64 = 0.0
     match thing.stance {
         .Facing { left, columns_per_pixel } => {
-            across = ((column.to_f64() + COLUMN_MIDDLE - left) / columns_per_pixel).floor()
+            across = ((across_of(lens, column) - left) / columns_per_pixel).floor()
         },
         .Hanging { x, y, along_x, along_y } => {
             let ray = ray_of(lens, column)

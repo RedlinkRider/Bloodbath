@@ -45,6 +45,8 @@ priv const COLUMN_MIDDLE: f64 = 0.5007
 /// What stays the same for a whole picture.
 priv struct Lens {
     eye: Eye,
+    /// Whether left and right are swapped, as in a mirror.
+    mirrored: bool,
     forward_x: f64,
     forward_y: f64,
     middle_x: f64,
@@ -79,9 +81,11 @@ priv struct Step {
 /// What one ray shows: a stretch of rows in a column.
 @derive(Copy)
 priv struct Run {
-    /// The number of its lens, and how many links lie between it and the eye.
+    /// The number of its lens, and how many links and mirrors lie between it and the eye.
     lens: u64,
     links: u32,
+    /// The number of the wall if it comes from a mirror. Only things in front of that show.
+    mirror: Option<u32>,
     /// The number of the sector where the ray starts, and how deep.
     sector: u16,
     depth: f64,
@@ -96,7 +100,7 @@ priv struct Run {
 /// together, so each can be drawn on a core of its own.
 priv struct Strip {
     picture: Picture,
-    /// The first is that of the eye. Each link that is seen through adds one.
+    /// The first is that of the eye. Each link that is seen through adds one, and so does each mirror.
     lenses: Vec<Lens>,
     steps: Vec<Step>,
     runs: Vec<Run>,
@@ -164,6 +168,7 @@ priv fn lens_for(eye: Eye, width: u32, height: u32) -> Lens {
     let scale_x = height.to_f64() * 2.0 / 3.0
     Lens {
         eye,
+        mirrored: false,
         forward_x: turn.cos(),
         forward_y: turn.sin(),
         middle_x: width.to_f64() / 2.0,
@@ -206,6 +211,7 @@ priv fn draw_things_in(mut picture: Picture, things: [Thing], map: resources.map
     // The numbers of the things in this column that are not drawn yet.
     let waiting: Vec<u64> = []
     for number in 0..things.len() {
+        if run.mirror is .Some(wall) && !is_before(map, wall, things[number]) { continue }
         if meet(lens, paint, things[number], column) is .Some(_) { waiting.push(number) }
     }
     let left = steps.len()
@@ -229,8 +235,14 @@ priv fn draw_things_in(mut picture: Picture, things: [Thing], map: resources.map
     for number in waiting { draw_thing(mut picture, map, paint, lens, column, things[number], run.gap, steps) }
 }
 
+/// Where a column's ray crosses the picture as the eye of the lens sees it, before any swap.
+priv fn across_of(lens: Lens, column: u32) -> f64 {
+    let across = column.to_f64() + COLUMN_MIDDLE
+    if lens.mirrored { 2.0 * lens.middle_x - across } else { across }
+}
+
 priv fn ray_of(lens: Lens, column: u32) -> Ray {
-    let aside = (column.to_f64() + COLUMN_MIDDLE - lens.middle_x) / lens.scale_x
+    let aside = (across_of(lens, column) - lens.middle_x) / lens.scale_x
     Ray {
         x: lens.eye.x,
         y: lens.eye.y,
@@ -242,7 +254,7 @@ priv fn ray_of(lens: Lens, column: u32) -> Ray {
 /// Draws the rooms in one column.
 priv fn draw_column(mut strip: Strip, map: resources.map.Map, links: resources.map.Links, paint: Paint, column: u32) {
     let gap = Gap { top: 0, bottom: strip.picture.height.to_i64() }
-    strip.runs.push(Run { lens: 0, links: 0, sector: strip.lenses[0].eye.sector, depth: 0.0, gap, first_step: 0, end_step: 0 })
+    strip.runs.push(Run { lens: 0, links: 0, mirror: .None, sector: strip.lenses[0].eye.sector, depth: 0.0, gap, first_step: 0, end_step: 0 })
     let number = strip.starts[strip.starts.len() - 1]
     // Each may add further ones for the rooms behind links.
     while number < strip.runs.len() {
@@ -266,7 +278,7 @@ priv fn draw_run(mut strip: Strip, map: resources.map.Map, links: resources.map.
         if gap.top >= gap.bottom || here.to_u64() >= map.sectors.len() { break }
         let sector = map.sectors[here.to_u64()]
         let .Some(hit) = leave(ray, map, sector, depth) else { break }
-        let openings = if run.links < MOST_LINKS { openings_of(map, links, here) } else { Openings { ceiling: false, floor: false } }
+        let openings = if run.links < MOST_LINKS { openings_of(map, links, here, hit.wall) } else { Openings { ceiling: false, floor: false, mirror: false } }
         let drawn = draw_sector(mut strip.picture, map, paint, lens, ray, column, gap, sector, hit, openings)
         if openings.ceiling {
             follow(mut strip, map, run, links.above[here.to_u64()], false, here, depth, Gap { top: gap.top, bottom: drawn.ceiling })
@@ -274,6 +286,7 @@ priv fn draw_run(mut strip: Strip, map: resources.map.Map, links: resources.map.
         if openings.floor {
             follow(mut strip, map, run, links.below[here.to_u64()], true, here, depth, Gap { top: drawn.floor, bottom: gap.bottom })
         }
+        if openings.mirror { reflect(mut strip, run, hit, here, Gap { top: drawn.ceiling, bottom: drawn.floor }) }
         depth = hit.depth
         gap = drawn.open
         strip.steps.push(Step { wall: hit.number, sector: here, depth, along: hit.along, open: gap })
@@ -300,7 +313,7 @@ priv struct Drawn {
     floor: i64,
 }
 
-/// Draws ceiling, floor and wall of one sector in one column, but for the surfaces in `openings`.
+/// Draws ceiling, floor and wall of one sector in one column, but for what `openings` names.
 priv fn draw_sector(
     mut picture: Picture,
     map: resources.map.Map,
@@ -325,11 +338,13 @@ priv fn draw_sector(
     if openings.floor && lens.eye.z > floor_z { floor = gap.bottom }
     let behind = next_sector(map, hit.wall)
 
-    let through = if hit.wall.has(resources.map.Wall.ONE_WAY) { Option<resources.map.Sector>.None } else { behind }
+    let through = if openings.mirror || hit.wall.has(resources.map.Wall.ONE_WAY) { Option<resources.map.Sector>.None } else { behind }
     let .Some(next) = through else {
         if !openings.ceiling { fill_surface(mut picture, map, paint, lens, ray, column, hit.depth, gap.top, ceiling, sector, sector.ceiling) }
-        let look = wall_look(map, sector, behind, hit, .Whole)
-        fill_wall(mut picture, map, paint, lens, column, hit.depth, ceiling, floor, sector, look)
+        if !openings.mirror {
+            let look = wall_look(map, sector, behind, hit, .Whole)
+            fill_wall(mut picture, map, paint, lens, column, hit.depth, ceiling, floor, sector, look)
+        }
         if !openings.floor { fill_surface(mut picture, map, paint, lens, ray, column, hit.depth, floor, gap.bottom, sector, sector.floor) }
         return Drawn { open: Gap { top: gap.bottom, bottom: gap.bottom }, ceiling, floor }
     }

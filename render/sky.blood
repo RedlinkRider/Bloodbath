@@ -25,7 +25,7 @@ priv fn fill_sky(
     if from >= to { return }
     let color = flat_color(surface.picture)
     let .Some(first) = tile_of(paint, surface.picture) else { return fill(mut picture, column, from, to, color) }
-    let aside = (column.to_f64() + COLUMN_MIDDLE - lens.middle_x) / lens.scale_x
+    let aside = (across_of(lens, column) - lens.middle_x) / lens.scale_x
     // From the middle of a 4 by 3 picture to its side is 1, and an eighth of a turn.
     let turn = if map.sky.shape == resources.map.Sky.FLAT { aside * 256.0 } else { aside.atan() * 1024.0 / std.f64.PI }
     let count = map.sky.order.len().to_i64()

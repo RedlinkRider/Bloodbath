@@ -80,6 +80,10 @@ Where a ray meets a floor or ceiling that shows the room behind a [link](../glos
 * NBlood draws the whole view once for each link and covers it with the nearer rooms. It names two limits: no links seen through other links' rooms, and no links and mirrors at once. Ours has neither, which is a deliberate difference.
 * A creature that stands in a link shows only the part on its own side. The original draws the rest in the other room (`sub_557C4`). To do once creatures move.
 
+### Mirrors
+
+A solid or portal wall with tile 504 is a mirror. It works like a link that leads back into its own room: the eye is moved to the place behind the wall where its reflection stands, and the columns are counted from the other side. Of the things there, only those in front of the mirror show. Links and mirrors count together towards the 32 in a row. A mirror's own shade and palette, which darken and recolor what it shows, are not applied yet; both are 0 in the shareware. Reference: `DoWallMirrors` and `TranslateMirrorColors` in NBlood.
+
 ### Darkness
 
 Each color goes through a shade table of 64 steps, from bright to black. A surface's own shade gives the first step, and each 524,288 units of depth, divided by the map's visibility (often 800), add one. A sector can multiply this. Depth is measured straight ahead, not along the line of sight, so a wall one faces is evenly dark. The table is chosen by the palette number of the wall, floor or ceiling, which also recolors it. References: `getpalookup`, `prepwall` and `setup_globals_wall2` in NBlood.

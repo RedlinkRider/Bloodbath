@@ -12,6 +12,7 @@ Names in code font are identifiers in NBlood, given as a reference.
 * **Portal wall.** A wall shared with another sector, which one can see and walk through (`nextsector`). Often called a red wall, after its color in the editor.
 * **Sprite.** Any object placed in a sector: enemies, items, decorations, markers. Close to Doom's thing. It can face the viewer, or lie flat on a wall or floor.
 * **Masked wall.** A portal wall with a picture that has see-through parts, such as a fence.
+* **Mirror.** A wall that shows its own room the wrong way round. Like a link one can see through, it is marked by tile 504 (`kMirrorTile`).
 * **Eye.** The place, height and direction from which a view is drawn.
 * **Slope.** The tilt of a floor or ceiling (`floorheinum`, `ceilingheinum`).
 * **Parallax.** A floor or ceiling drawn as distant sky.

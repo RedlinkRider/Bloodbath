@@ -281,6 +281,7 @@ test "survives damaged maps" (seed: u64, mut t: std.Tape) {
             },
             8 => {
                 map.sectors[sector].floor.picture = SEE_BEYOND
+                map.walls[wall].picture = SEE_BEYOND
                 add_marker(mut map, 11, sector.to_u16(), number.to_i32(), 0, 0)
                 add_marker(mut map, 12, number % 4, if number > 5 { far } else { 0 }, 0, far)
             },
