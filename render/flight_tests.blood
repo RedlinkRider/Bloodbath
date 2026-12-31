@@ -173,3 +173,75 @@ test "no flight leaves the rooms" (seed: u64, mut t: std.Tape) {
         assert eye.z < (if eye.sector == 1 { 15000.0 } else { 20000.0 })
     }
 }
+
+/// Adds a marker of a link to a sector.
+priv fn add_marker(mut map: resources.map.Map, kind: i16, sector: u16, x: i32, y: i32, z: i32) {
+    let extra = resources.map.SpriteExtra { state: false, absent_at: 0, absent_alone: false, data1: 7 }
+    map.sprites.push(resources.map.Sprite { kind, z, extra: .Some(extra), ..sprite_at(x, y, sector) })
+}
+
+/// Two rooms of the same outline, the second 5,000 units to the right and in other heights, linked
+/// from the floor of the first to the ceiling of the second.
+priv fn stacked() -> resources.map.Map {
+    let map = empty_map()
+    add_room(mut map, -1000, -1000, 1000, 1000, -20000, 20000)
+    add_room(mut map, 4000, -1000, 6000, 1000, 50000, 90000)
+    // As in the game's maps, the upper marker is not quite on the floor.
+    add_marker(mut map, 11, 0, 100, 0, 19744)
+    add_marker(mut map, 12, 1, 5100, 0, 50000)
+    map
+}
+
+test "an eye passes through a link, and back to where it was" {
+    let map = stacked()
+    let start = Eye { x: 30.0, y: -40.0, z: 19000.0, angle: 77.0, ..looking(0.0) }
+    let below = moved(map, start, 0.0, 0.0, 3000.0)
+    assert is_at(below, 5030.0, -40.0, 1) && near(below.z, 52000.0) && below.angle == 77.0
+    let back = moved(map, below, 0.0, 0.0, -3000.0)
+    assert is_at(back, 30.0, -40.0, 0) && near(back.z, 19000.0)
+    // The far side of the other room stops it.
+    assert near(moved(map, start, 0.0, 0.0, 999999.0).z, 90000.0 - 1024.0)
+}
+
+test "an eye can come as near to a link as it likes" {
+    let map = stacked()
+    let above = moved(map, looking(0.0), 0.0, 0.0, 20000.0)
+    assert is_at(above, 0.0, 0.0, 0) && near(above.z, 20000.0)
+    let below = moved(map, above, 0.0, 0.0, 1.0)
+    assert is_at(below, 5000.0, 0.0, 1) && near(below.z, 50001.0)
+    let under = moved(map, below, 0.0, 0.0, -1.0)
+    assert is_at(under, 5000.0, 0.0, 1) && near(under.z, 50000.0)
+}
+
+test "some markers say themselves at what height one passes" {
+    let map = stacked()
+    map.sprites[0].kind = 7
+    map.sprites[0].z = 15000
+    map.sprites[1].kind = 6
+    map.sprites[1].z = 53000
+    let before = moved(map, looking(0.0), 0.0, 0.0, 15000.0)
+    assert is_at(before, 0.0, 0.0, 0)
+    let below = moved(map, before, 0.0, 0.0, 10.0)
+    assert is_at(below, 5000.0, 0.0, 1) && near(below.z, 53010.0)
+    assert moved(map, below, 0.0, 0.0, -20.0).sector == 0
+}
+
+test "a link does not lead where the other room is missing" {
+    let map = stacked()
+    // The other room now ends at x = 5500.
+    map.walls[5].x = 5500
+    map.walls[6].x = 5500
+    let eye = moved(map, Eye { x: 600.0, ..looking(0.0) }, 0.0, 0.0, 30000.0)
+    assert is_at(eye, 600.0, 0.0, 0) && near(eye.z, 20000.0 - 1024.0)
+    assert moved(map, Eye { x: 400.0, ..looking(0.0) }, 0.0, 0.0, 30000.0).sector == 1
+}
+
+test "one move passes at most one link" {
+    // The floor of the first room leads into the room itself, from above.
+    let map = halls(0)
+    add_marker(mut map, 11, 0, 0, 0, 0)
+    add_marker(mut map, 12, 0, 0, 0, 0)
+    let eye = moved(map, looking(0.0), 0.0, 0.0, 21000.0)
+    assert is_at(eye, 0.0, 0.0, 0) && near(eye.z, -19000.0)
+    assert near(moved(map, looking(0.0), 0.0, 0.0, 999999.0).z, 20000.0)
+}

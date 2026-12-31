@@ -17,7 +17,8 @@ priv const FLOOR_GAP: f64 = 1024.0
 priv const CLIMB: f64 = 8192.0
 
 /// The eye after a move. It passes from sector to sector through portal walls, slides along what is
-/// in its way, and never leaves the map. Sprites and masked walls do not stop it.
+/// in its way, and never leaves the map. A linked floor or ceiling leads it into the other room.
+/// Sprites and masked walls do not stop it.
 pub fn moved(map: resources.map.Map, eye: Eye, by_x: f64, by_y: f64, by_z: f64) -> Eye {
     let now = eye
     let left = (by_x, by_y)
@@ -27,9 +28,68 @@ pub fn moved(map: resources.map.Map, eye: Eye, by_x: f64, by_y: f64, by_z: f64) 
         left = travel(map, mut now, left.0, left.1)
     }
     if now.sector.to_u64() < map.sectors.len() {
-        now.z = between(space_at(map, map.sectors[now.sector.to_u64()], now.x, now.y), now.z + by_z)
+        now.z += by_z
+        let links = map.links()
+        if beyond(ways_of(map, links, now), now.z) is .Some(there) { now = there }
+        now.z = settled(map, ways_of(map, links, now), now)
     }
     now
+}
+
+/// Where a linked floor or ceiling leads.
+@derive(Copy)
+priv struct Way {
+    /// The height at which one passes.
+    z: f64,
+    /// The eye on the other side, at the height where it comes out.
+    there: Eye,
+}
+
+/// The ways through the links of a sector.
+priv struct Ways { below: Option<Way>, above: Option<Way> }
+
+priv fn ways_of(map: resources.map.Map, links: resources.map.Links, eye: Eye) -> Ways {
+    let i = eye.sector.to_u64()
+    Ways { below: way(map, eye, links.below[i], true), above: way(map, eye, links.above[i], false) }
+}
+
+/// The way through a link, or `.None` where the other room is missing. Some pairs of rooms do not
+/// have quite the same outline.
+priv fn way(map: resources.map.Map, eye: Eye, linked: Option<resources.map.Link>, down: bool) -> Option<Way> {
+    let .Some(link) = linked else { return .None }
+    let x = eye.x + link.there.x.to_f64() - link.here.x.to_f64()
+    let y = eye.y + link.there.y.to_f64() - link.here.y.to_f64()
+    let other = map.sectors[link.sector.to_u64()]
+    if !is_inside(map, other, x, y) { return .None }
+    let sector = map.sectors[eye.sector.to_u64()]
+    let here = if down { sector.floor } else { sector.ceiling }
+    let there = if down { other.ceiling } else { other.floor }
+    let there_z = pass_height(map, other, there, link.there, x, y)
+    .Some(Way {
+        z: pass_height(map, sector, here, link.here, eye.x, eye.y),
+        there: Eye { x, y, z: there_z, sector: link.sector, ..eye },
+    })
+}
+
+/// The height at which one passes a link. As in `CheckLink` of NBlood.
+priv fn pass_height(map: resources.map.Map, sector: resources.map.Sector, surface: resources.map.Surface, mark: resources.map.Mark, x: f64, y: f64) -> f64 {
+    if mark.own_height { mark.z.to_f64() } else { height_at(map, sector, surface, x, y) }
+}
+
+/// The eye in the other room, if height `z` lies beyond a link, as far beyond it as before.
+priv fn beyond(ways: Ways, z: f64) -> Option<Eye> {
+    if ways.below is .Some(way) && z > way.z { return .Some(Eye { z: way.there.z + z - way.z, ..way.there }) }
+    if ways.above is .Some(way) && z < way.z { return .Some(Eye { z: way.there.z + z - way.z, ..way.there }) }
+    .None
+}
+
+/// The nearest height for the eye that keeps off floor and ceiling, but not off links.
+priv fn settled(map: resources.map.Map, ways: Ways, eye: Eye) -> f64 {
+    let space = space_at(map, map.sectors[eye.sector.to_u64()], eye.x, eye.y)
+    // As if there were more room, `between` keeps the eye exactly this side of the link.
+    if ways.above is .Some(way) { space.ceiling = way.z - FLOOR_GAP }
+    if ways.below is .Some(way) { space.floor = way.z + FLOOR_GAP }
+    between(space, eye.z)
 }
 
 /// Heights from the ceiling, which is the lower number, down to the floor.

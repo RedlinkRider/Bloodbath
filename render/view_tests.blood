@@ -250,7 +250,7 @@ test "survives damaged maps" (seed: u64, mut t: std.Tape) {
         let sector = t.pick(map.sectors.len())
         let number = t.pick(12).to_u16()
         let far = if t.pick(2) == 0 { std.i32.MIN } else { std.i32.MAX }
-        match t.pick(9) {
+        match t.pick(10) {
             0 => { map.walls[wall].next_in_loop = number },
             1 => {
                 map.walls[wall].next_sector = .Some(number % 4)
@@ -277,6 +277,10 @@ test "survives damaged maps" (seed: u64, mut t: std.Tape) {
                 map.sectors[sector].floor.flags = resources.map.Surface.SKY
                 map.sky.order = [std.i16.MAX, std.i16.MIN]
                 map.sky.shape = number.to_u8()
+            },
+            8 => {
+                add_marker(mut map, 11, sector.to_u16(), number.to_i32(), 0, 0)
+                add_marker(mut map, 12, number % 4, if number > 5 { far } else { 0 }, 0, far)
             },
             _ => {
                 map.sectors[sector].ceiling.flags = resources.map.Surface.SLOPED

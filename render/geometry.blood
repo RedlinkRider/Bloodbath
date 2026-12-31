@@ -83,7 +83,7 @@ pub fn find_sector(map: resources.map.Map, x: i32, y: i32, z: i32) -> Option<u16
     let found: Option<u16> = .None
     for i in 0..map.sectors.len() {
         let sector = map.sectors[i]
-        if !is_inside(map, sector, x, y) { continue }
+        if !is_inside(map, sector, x.to_f64(), y.to_f64()) { continue }
         let ceiling = height_at(map, sector, sector.ceiling, x.to_f64(), y.to_f64())
         let floor = height_at(map, sector, sector.floor, x.to_f64(), y.to_f64())
         if ceiling <= z.to_f64() && z.to_f64() <= floor { return .Some(i.to_u16()) }
@@ -93,15 +93,15 @@ pub fn find_sector(map: resources.map.Map, x: i32, y: i32, z: i32) -> Option<u16
 }
 
 /// Whether a line from the place along the x axis crosses the sector's walls an odd number of times.
-priv fn is_inside(map: resources.map.Map, sector: resources.map.Sector, x: i32, y: i32) -> bool {
+priv fn is_inside(map: resources.map.Map, sector: resources.map.Sector, x: f64, y: f64) -> bool {
     let inside = false
     let first = sector.first_wall.to_u64()
     for i in first..std.num.min(first + sector.wall_count.to_u64(), map.walls.len()) {
         let wall = map.walls[i]
         let .Some(end) = map.wall_end(wall) else { continue }
-        if (wall.y > y) == (end.y > y) { continue }
-        let share = (y.to_f64() - wall.y.to_f64()) / (end.y.to_f64() - wall.y.to_f64())
-        if x.to_f64() < wall.x.to_f64() + share * (end.x.to_f64() - wall.x.to_f64()) { inside = !inside }
+        if (wall.y.to_f64() > y) == (end.y.to_f64() > y) { continue }
+        let share = (y - wall.y.to_f64()) / (end.y.to_f64() - wall.y.to_f64())
+        if x < wall.x.to_f64() + share * (end.x.to_f64() - wall.x.to_f64()) { inside = !inside }
     }
     inside
 }
