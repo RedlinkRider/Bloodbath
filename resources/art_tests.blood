@@ -47,6 +47,15 @@ test "pixels are stored by column" {
     assert tile.color_at(2, 1) == 5
 }
 
+test "reads how a tile is placed" {
+    let tile = Tile { width: 1, height: 1, animation: 0x90fd_0745, pixels: [0] }
+    assert tile.frames() == 6 && tile.x_offset() == 7 && tile.y_offset() == -3
+    assert tile.views() == .Five
+    let kinds: Vec<Views> = []
+    for kind in 0u32..8 { kinds.push(Tile { width: 1, height: 1, animation: kind << 28, pixels: [0] }.views()) }
+    assert kinds == [.One, .Five, .Eight, .OffGround, .One, .One, .Model, .TurningModel]
+}
+
 test "tiles without a picture are none" {
     let file = TileFile.from_vec(sample())?
     for tile in [0u32, 255, 257, 259, std.u32.MAX] { assert file.read(tile)? is .None }

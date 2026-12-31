@@ -37,7 +37,7 @@ pub fn Error.message(e: Error) -> str {
 pub struct Tile {
     pub width: u16,
     pub height: u16,
-    /// Animation and drawing offsets as stored. TODO: decode when sprites are drawn.
+    /// Animation and placement as stored. The functions below read what is used so far.
     pub animation: u32,
     /// Palette indexes, column by column, each from top to bottom.
     pub pixels: Vec<u8>,
@@ -47,6 +47,42 @@ pub struct Tile {
 pub fn Tile.color_at(t: Tile, x: u16, y: u16) -> u8 requires x < t.width && y < t.height {
     t.pixels[x.to_u64() * t.height.to_u64() + y.to_u64()]
 }
+
+/// Which other pictures stand for the same thing.
+@derive(Eq, Show, Copy)
+pub enum Views {
+    /// One picture for all directions, or the choice depends on more than the picture.
+    One,
+    /// From front to back in five steps. The other side is the same mirrored.
+    Five,
+    /// Once around in eight steps.
+    Eight,
+    /// The second picture is for hanging in the air.
+    OffGround,
+    /// A 3D model takes the place of the picture. The second kind also turns.
+    Model,
+    TurningModel,
+}
+
+pub fn Tile.views(t: Tile) -> Views {
+    match t.animation >> 28 & 7 {
+        1 => .Five,
+        2 => .Eight,
+        3 => .OffGround,
+        6 => .Model,
+        7 => .TurningModel,
+        _ => .One,
+    }
+}
+
+/// How many tiles the animation takes, this one included. The next view starts after them.
+pub fn Tile.frames(t: Tile) -> u16 { (t.animation & 63).to_u16() + 1 }
+
+/// How far a sprite's place lies to the right of the middle of its picture, in pixels.
+pub fn Tile.x_offset(t: Tile) -> i8 { (t.animation >> 8 & 0xff).to_u8().to_i8() }
+
+/// How far a sprite's place lies below the middle or the lower edge of its picture, in pixels.
+pub fn Tile.y_offset(t: Tile) -> i8 { (t.animation >> 16 & 0xff).to_u8().to_i8() }
 
 @derive(Copy)
 priv struct Place { width: u16, height: u16, animation: u32, offset: u64 }
