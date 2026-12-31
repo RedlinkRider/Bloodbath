@@ -76,16 +76,28 @@ priv struct Step {
     open: Gap,
 }
 
-/// The walls that each column's ray reached, from near to far. It says later what hides an object.
-priv struct Trail {
-    steps: Vec<Step>,
-    /// For each column the number of its first step, and at the end the number of all steps.
-    starts: Vec<u64>,
+/// What one ray shows: a stretch of rows in a column.
+@derive(Copy)
+priv struct Run {
+    /// The number of the sector where the ray starts, and how deep.
+    sector: u16,
+    depth: f64,
+    gap: Gap,
+    /// The walls it reached, from near to far, by their place among the steps of the strip. They say
+    /// later what hides an object.
+    first_step: u64,
+    end_step: u64,
 }
 
 /// Some neighboring columns of a picture. Only the rooms and things in front of the eye tie strips
 /// together, so each can be drawn on a core of its own.
-priv struct Strip { picture: Picture, trail: Trail }
+priv struct Strip {
+    picture: Picture,
+    steps: Vec<Step>,
+    runs: Vec<Run>,
+    /// For each column the number of its first run, and at the end the number of all runs.
+    starts: Vec<u64>,
+}
 
 /// Strips for each core. Some views have far more to draw on one side than on the other.
 priv const STRIPS_PER_CORE: u32 = 4
@@ -163,42 +175,50 @@ priv fn draw_rooms(map: resources.map.Map, paint: Paint, lens: Lens, first: u32,
     let pixels = Vec.with_capacity<u8>(count)
     for _ in 0..count { pixels.push(0) }
     let picture = Picture { width: end - first, height, pixels, holes: 0, first }
-    let trail = Trail { steps: [], starts: [0] }
-    for column in first..end { draw_column(mut picture, mut trail, map, paint, lens, column) }
-    Strip { picture, trail }
+    let strip = Strip { picture, steps: [], runs: [], starts: [0] }
+    for column in first..end { draw_column(mut strip, map, paint, lens, column) }
+    strip
 }
 
-/// Draws what lies in front of the rooms, column by column and from far to near.
+/// Draws what lies in front of the rooms, column by column.
 priv fn draw_things(mut strip: Strip, things: [Thing], map: resources.map.Map, paint: Paint, lens: Lens) {
-    let starts = strip.trail.starts
+    let starts = strip.starts
     for i in 0..strip.picture.width {
         let column = strip.picture.first + i
-        let steps = strip.trail.steps.view_of()[starts[i.to_u64()]..starts[i.to_u64() + 1]]
-        // The numbers of the things in this column that are not drawn yet.
-        let waiting: Vec<u64> = []
-        for number in 0..things.len() {
-            if meet(lens, paint, things[number], column) is .Some(_) { waiting.push(number) }
+        for number in starts[i.to_u64()]..starts[i.to_u64() + 1] {
+            let run = strip.runs[number]
+            let steps = strip.steps.view_of()[run.first_step..run.end_step]
+            draw_things_in(mut strip.picture, things, map, paint, lens, column, run, steps)
         }
-        let left = steps.len()
-        while left > 0 {
-            left -= 1
-            let wall = map.walls[steps[left].wall.to_u64()]
-            if !is_masked(wall) { continue }
-            let .Some(end) = map.wall_end(wall) else { continue }
-            // First what stands behind the wall.
-            let nearer: Vec<u64> = []
-            for number in waiting {
-                if beside(wall, end, things[number]) > 0.0 {
-                    nearer.push(number)
-                } else {
-                    draw_thing(mut strip.picture, map, paint, lens, column, things[number], steps)
-                }
-            }
-            draw_mask(mut strip.picture, map, paint, lens, column, steps[left])
-            waiting = nearer
-        }
-        for number in waiting { draw_thing(mut strip.picture, map, paint, lens, column, things[number], steps) }
     }
+}
+
+/// Draws the things and the covers of masked walls that show in a run, from far to near.
+priv fn draw_things_in(mut picture: Picture, things: [Thing], map: resources.map.Map, paint: Paint, lens: Lens, column: u32, run: Run, steps: [Step]) {
+    // The numbers of the things in this column that are not drawn yet.
+    let waiting: Vec<u64> = []
+    for number in 0..things.len() {
+        if meet(lens, paint, things[number], column) is .Some(_) { waiting.push(number) }
+    }
+    let left = steps.len()
+    while left > 0 {
+        left -= 1
+        let wall = map.walls[steps[left].wall.to_u64()]
+        if !is_masked(wall) { continue }
+        let .Some(end) = map.wall_end(wall) else { continue }
+        // First what stands behind the wall.
+        let nearer: Vec<u64> = []
+        for number in waiting {
+            if beside(wall, end, things[number]) > 0.0 {
+                nearer.push(number)
+            } else {
+                draw_thing(mut picture, map, paint, lens, column, things[number], run.gap, steps)
+            }
+        }
+        draw_mask(mut picture, map, paint, lens, column, steps[left])
+        waiting = nearer
+    }
+    for number in waiting { draw_thing(mut picture, map, paint, lens, column, things[number], run.gap, steps) }
 }
 
 priv fn ray_of(lens: Lens, column: u32) -> Ray {
@@ -211,25 +231,39 @@ priv fn ray_of(lens: Lens, column: u32) -> Ray {
     }
 }
 
+/// Draws the rooms in one column.
+priv fn draw_column(mut strip: Strip, map: resources.map.Map, paint: Paint, lens: Lens, column: u32) {
+    let gap = Gap { top: 0, bottom: strip.picture.height.to_i64() }
+    strip.runs.push(Run { sector: lens.eye.sector, depth: 0.0, gap, first_step: 0, end_step: 0 })
+    let number = strip.starts[strip.starts.len() - 1]
+    while number < strip.runs.len() {
+        draw_run(mut strip, map, paint, lens, column, number)
+        number += 1
+    }
+    strip.starts.push(number)
+}
+
 /// Follows one ray from sector to sector.
-priv fn draw_column(mut picture: Picture, mut trail: Trail, map: resources.map.Map, paint: Paint, lens: Lens, column: u32) {
+priv fn draw_run(mut strip: Strip, map: resources.map.Map, paint: Paint, lens: Lens, column: u32, number: u64) {
+    let run = strip.runs[number]
     let ray = ray_of(lens, column)
-    let gap = Gap { top: 0, bottom: picture.height.to_i64() }
-    let here = lens.eye.sector
-    let depth: f64 = 0.0
+    let gap = run.gap
+    let here = run.sector
+    let depth = run.depth
+    strip.runs[number].first_step = strip.steps.len()
     // A ray crosses each wall at most once, unless the map is damaged.
     for _ in 0..=map.walls.len() {
         if gap.top >= gap.bottom || here.to_u64() >= map.sectors.len() { break }
         let sector = map.sectors[here.to_u64()]
         let .Some(hit) = leave(ray, map, sector, depth) else { break }
         depth = hit.depth
-        gap = draw_sector(mut picture, map, paint, lens, ray, column, gap, sector, hit)
-        trail.steps.push(Step { wall: hit.number, sector: here, depth, along: hit.along, open: gap })
+        gap = draw_sector(mut strip.picture, map, paint, lens, ray, column, gap, sector, hit)
+        strip.steps.push(Step { wall: hit.number, sector: here, depth, along: hit.along, open: gap })
         let .Some(next) = hit.wall.next_sector else { break }
         here = next
     }
-    trail.starts.push(trail.steps.len())
-    if gap.top < gap.bottom { picture.holes += (gap.bottom - gap.top).to_u64() }
+    strip.runs[number].end_step = strip.steps.len()
+    if gap.top < gap.bottom { strip.picture.holes += (gap.bottom - gap.top).to_u64() }
 }
 
 /// The sector behind a wall, or `.None` behind a solid one.

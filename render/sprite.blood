@@ -57,7 +57,7 @@ priv fn find_things(map: resources.map.Map, paint: Paint, lens: Lens, strips: [S
     let reached: Vec<bool> = []
     for _ in map.sectors { reached.push(false) }
     for strip in strips {
-        for step in strip.trail.steps { reached[step.sector.to_u64()] = true }
+        for step in strip.steps { reached[step.sector.to_u64()] = true }
     }
     let things: Vec<Thing> = []
     for sprite in map.sprites {
@@ -182,9 +182,9 @@ priv fn shade_in(sector: resources.map.Sector, shade: i8) -> i8 {
     std.num.clamp(shade.to_i32() + place.to_i32(), -128, 127).to_i8()
 }
 
-/// The part of a column in which a thing can show: what the walls in front of it leave open.
-priv fn open_for(map: resources.map.Map, lens: Lens, thing: Thing, depth: f64, steps: [Step], height: u32) -> Gap {
-    let gap = Gap { top: 0, bottom: height.to_i64() }
+/// The part of a run in which a thing can show: what the walls in front of it leave open.
+priv fn open_for(map: resources.map.Map, lens: Lens, thing: Thing, depth: f64, whole: Gap, steps: [Step]) -> Gap {
+    let gap = whole
     for step in steps {
         let hidden = if thing.stance is .Hanging { .. } {
             hides_hanging(map, step, thing, depth)
@@ -275,11 +275,11 @@ priv fn meet(lens: Lens, paint: Paint, thing: Thing, column: u32) -> Option<Meet
 }
 
 /// Draws a thing in one of the columns that meet it.
-priv fn draw_thing(mut picture: Picture, map: resources.map.Map, paint: Paint, lens: Lens, column: u32, thing: Thing, steps: [Step]) {
+priv fn draw_thing(mut picture: Picture, map: resources.map.Map, paint: Paint, lens: Lens, column: u32, thing: Thing, whole: Gap, steps: [Step]) {
     let .Some(meeting) = meet(lens, paint, thing, column) else { return }
     let .Some(tile) = tile_of(paint, thing.picture) else { return }
     let depth = meeting.depth
-    let gap = open_for(map, lens, thing, depth, steps, picture.height)
+    let gap = open_for(map, lens, thing, depth, whole, steps)
     if thing.stance is .Lying { across, down } {
         return fill_lying(mut picture, map, paint, lens, column, thing, across, down, gap)
     }

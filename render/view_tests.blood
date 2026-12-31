@@ -168,9 +168,10 @@ priv fn pillar() -> resources.map.Map {
 
 /// The walls that a column's ray reached.
 priv fn steps_of(map: resources.map.Map, eye: Eye, column: u64) -> Vec<Step> {
-    let trail = draw_rooms(map, Paint.new(), lens_for(eye, 400, 300), 0, 400, 300).trail
-    assert trail.starts.len() == 401
-    trail.steps.view_of()[trail.starts[column]..trail.starts[column + 1]].to_vec()
+    let strip = draw_rooms(map, Paint.new(), lens_for(eye, 400, 300), 0, 400, 300)
+    assert strip.starts.len() == 401 && strip.runs.len() == 400
+    let run = strip.runs[strip.starts[column]]
+    strip.steps.view_of()[run.first_step..run.end_step].to_vec()
 }
 
 test "notes what can be seen past each wall" {
