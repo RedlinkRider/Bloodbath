@@ -6,26 +6,45 @@ priv const TILE_FILES: u64 = 18
 /// `bloodbath dev tile`: draws a tile with the game's main palette. See-through pixels stay
 /// see-through.
 priv fn save_tile(game: str, number: u32, out: str) needs { std.sys.Fs, std.sys.Stdio } fails { Failure } {
-    let tile = find_tile(game, number)?
+    let .Some(tile) = read_tile(open_tiles(game)?, number)? else {
+        fail .Unusable { path: game.clone(), reason: "no picture for tile $number" }
+    }
     let palette = main_palette(game)?
     save_picture(out, paint(tile, palette))?
     print("$out: tile $number, ${tile.width}x${tile.height}\n")?
 }
 
-priv fn find_tile(game: str, number: u32) -> resources.art.Tile needs { std.sys.Fs } fails { Failure } {
-    let any = false
+/// The game's tile files, each read once.
+priv struct TileFiles { files: Vec<TileSource> }
+
+priv struct TileSource { path: str, tiles: resources.art.TileFile }
+
+/// Reads every tile file in the game's folder. At least one must be there.
+priv fn open_tiles(game: str) -> TileFiles needs { std.sys.Fs } fails { Failure } {
+    let files = Vec.new<TileSource>()
     for name in tile_file_names() {
         let .Some(path) = find_file(game, name)? else { continue }
-        any = true
         let bytes = read_file(path)?
-        let file = resources.art.TileFile.from_vec(move bytes) catch {
+        let tiles = resources.art.TileFile.from_vec(move bytes) catch {
             error => fail .Unusable { path, reason: error.message() },
         }
-        let tile = file.read(number) catch { error => fail .Unusable { path, reason: error.message() } }
-        if move tile is .Some(tile) { return tile }
+        files.push(TileSource { path, tiles })
     }
-    let reason = if any { "no picture for tile $number" } else { "no SHARE000.ART or TILES000.ART here" }
-    fail .Unusable { path: game.clone(), reason }
+    if files.len() == 0 {
+        fail .Unusable { path: game.clone(), reason: "no SHARE000.ART or TILES000.ART here" }
+    }
+    TileFiles { files }
+}
+
+/// A tile by its number, or `.None` if no file has a picture for it.
+priv fn read_tile(from: TileFiles, number: u32) -> Option<resources.art.Tile> fails { Failure } {
+    for source in from.files {
+        let tile = source.tiles.read(number) catch {
+            error => fail .Unusable { path: source.path.clone(), reason: error.message() },
+        }
+        if tile is .Some(_) { return tile }
+    }
+    .None
 }
 
 /// The shareware release has one tile file, the full game `TILES000.ART` to `TILES017.ART`.
