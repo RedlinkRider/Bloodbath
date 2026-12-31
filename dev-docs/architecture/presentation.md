@@ -1,6 +1,6 @@
 # Presentation
 
-Status: the `render` package draws the walls of a map with their pictures, and floors and ceilings in one flat color per tile. The rest is design direction. The rules on wide screens, screen changes and holes are in [Engineering standards](../engineering-standards.md#display).
+Status: the `render` package draws the walls, floors and ceilings of a map with their pictures. The rest is design direction. The rules on wide screens, screen changes and holes are in [Engineering standards](../engineering-standards.md#display).
 
 ## Platform
 

@@ -1,0 +1,87 @@
+/// Puts pictures on floors and ceilings. Placement as in `setup_globals_cf1` and `grouscan` of
+/// NBlood.
+namespace render
+
+/// How far along a picture a place in the map lies, in pixels: `start + x * by_x + y * by_y`.
+@derive(Copy)
+priv struct Axis { start: f64, by_x: f64, by_y: f64 }
+
+priv fn pixel_on(a: Axis, x: f64, y: f64) -> f64 { a.start + x * a.by_x + y * a.by_y }
+
+priv fn Axis.times(a: Axis, factor: f64) -> Axis {
+    Axis { start: a.start * factor, by_x: a.by_x * factor, by_y: a.by_y * factor }
+}
+
+/// Map units that one pixel covers at the normal size.
+priv const UNITS_PER_PIXEL: f64 = 16.0
+
+/// The axes across and down a surface's picture, before its offsets.
+priv fn axes_of(map: resources.map.Map, sector: resources.map.Sector, surface: resources.map.Surface) -> (Axis, Axis) {
+    let across = Axis { start: 0.0, by_x: 1.0, by_y: 0.0 }
+    let down = Axis { start: 0.0, by_x: 0.0, by_y: -1.0 }
+    if surface.has(resources.map.Surface.ALONG_WALL) && first_wall(map, sector) is .Some(line) {
+        // Along the first wall, and away from it into the sector.
+        across = Axis { start: -(line.x * line.along_x + line.y * line.along_y), by_x: line.along_x, by_y: line.along_y }
+        down = Axis { start: line.x * line.along_y - line.y * line.along_x, by_x: -line.along_y, by_y: line.along_x }
+        if surface.has(resources.map.Surface.SLOPED) {
+            // Measured along the slope instead of in the plan, so that the picture is not stretched.
+            let rise = surface.slope.to_f64() / 4096.0
+            down = down.times((1.0 + rise * rise).sqrt())
+        }
+    }
+    if surface.has(resources.map.Surface.SWAP_XY) {
+        let kept = across
+        across = down
+        down = kept
+    }
+    let scale = (if surface.has(resources.map.Surface.HALF_SIZE) { 2.0 } else { 1.0 }) / UNITS_PER_PIXEL
+    (
+        across.times(if surface.has(resources.map.Surface.FLIP_X) { -scale } else { scale }),
+        down.times(if surface.has(resources.map.Surface.FLIP_Y) { -scale } else { scale }),
+    )
+}
+
+/// Draws rows `from` up to but not including `to` of a floor or ceiling, which ends at `depth`.
+priv fn fill_surface(
+    mut picture: Picture,
+    map: resources.map.Map,
+    tiles: Tiles,
+    lens: Lens,
+    ray: Ray,
+    column: u32,
+    depth: f64,
+    from: i64,
+    to: i64,
+    sector: resources.map.Sector,
+    surface: resources.map.Surface,
+) {
+    if from >= to { return }
+    let slot = surface.picture.to_u64()
+    // TODO: draw the sky's picture.
+    if surface.has(resources.map.Surface.SKY) || slot >= tiles.slots.len() {
+        return fill(mut picture, column, from, to, flat_color(surface.picture))
+    }
+    let .Some(tile) = tiles.slots[slot] else {
+        return fill(mut picture, column, from, to, flat_color(surface.picture))
+    }
+    let axes = axes_of(map, sector, surface)
+    let width = tile.width.to_f64()
+    let height = tile.height.to_f64()
+    let x_offset = surface.x_offset.to_f64() * width / 256.0
+    let y_offset = surface.y_offset.to_f64() * height / 256.0
+    // Both the surface and the line of sight change height evenly with depth, so they meet once.
+    let here = height_at(map, sector, surface, ray.x, ray.y)
+    let rise = height_at(map, sector, surface, ray.x + ray.step_x, ray.y + ray.step_y) - here
+    let row = from
+    while row < to {
+        let gain = height_of_row(lens, row, 1.0) - lens.eye.z - rise
+        // Rounding at the far edge, or a line of sight along the surface, may give any depth.
+        let meets = if gain == 0.0 { depth } else { std.num.clamp((here - lens.eye.z) / gain, 0.0, depth) }
+        let x = ray.x + ray.step_x * meets
+        let y = ray.y + ray.step_y * meets
+        let across = (pixel_on(axes.0, x, y) + x_offset).floor().to_i64().rem_floor(tile.width.to_i64())
+        let down = (pixel_on(axes.1, x, y) + y_offset).floor().to_i64().rem_floor(tile.height.to_i64())
+        picture.pixels[row.to_u64() * picture.width.to_u64() + column.to_u64()] = tile.color_at(across.to_u16(), down.to_u16())
+        row += 1
+    }
+}

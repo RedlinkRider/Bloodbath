@@ -42,17 +42,28 @@ priv fn leave(r: Ray, map: resources.map.Map, sector: resources.map.Sector, from
     found
 }
 
-/// The height of a sector's floor or ceiling at a place. As in `getzsofslopeptr` of NBlood.
-priv fn height_at(map: resources.map.Map, sector: resources.map.Sector, surface: resources.map.Surface, x: f64, y: f64) -> f64 {
-    let z = surface.z.to_f64()
-    if !surface.has(resources.map.Surface.SLOPED) || sector.first_wall.to_u64() >= map.walls.len() { return z }
+/// Where a sector's first wall starts, and its direction with a length of 1.
+@derive(Copy)
+priv struct Line { x: f64, y: f64, along_x: f64, along_y: f64 }
+
+/// The wall that slopes and some pictures are measured from, or `.None` if it has no length.
+priv fn first_wall(map: resources.map.Map, sector: resources.map.Sector) -> Option<Line> {
+    if sector.first_wall.to_u64() >= map.walls.len() { return .None }
     let wall = map.walls[sector.first_wall.to_u64()]
-    let .Some(end) = map.wall_end(wall) else { return z }
+    let .Some(end) = map.wall_end(wall) else { return .None }
     let run_x = end.x.to_f64() - wall.x.to_f64()
     let run_y = end.y.to_f64() - wall.y.to_f64()
     let length = (run_x * run_x + run_y * run_y).sqrt()
-    if length == 0.0 { return z }
-    let distance = (run_x * (y - wall.y.to_f64()) - run_y * (x - wall.x.to_f64())) / length
+    if length == 0.0 { return .None }
+    .Some(Line { x: wall.x.to_f64(), y: wall.y.to_f64(), along_x: run_x / length, along_y: run_y / length })
+}
+
+/// The height of a sector's floor or ceiling at a place. As in `getzsofslopeptr` of NBlood.
+priv fn height_at(map: resources.map.Map, sector: resources.map.Sector, surface: resources.map.Surface, x: f64, y: f64) -> f64 {
+    let z = surface.z.to_f64()
+    if !surface.has(resources.map.Surface.SLOPED) { return z }
+    let .Some(line) = first_wall(map, sector) else { return z }
+    let distance = line.along_x * (y - line.y) - line.along_y * (x - line.x)
     z + surface.slope.to_f64() * distance / 256.0
 }
 

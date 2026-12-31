@@ -132,10 +132,10 @@ priv fn draw_sector(
 
     let through = if hit.wall.has(resources.map.Wall.ONE_WAY) { Option<resources.map.Sector>.None } else { behind }
     let .Some(next) = through else {
-        fill(mut picture, column, gap.top, ceiling, flat_color(sector.ceiling.picture))
+        fill_surface(mut picture, map, tiles, lens, ray, column, hit.depth, gap.top, ceiling, sector, sector.ceiling)
         let look = wall_look(map, sector, behind, hit, .Whole)
         fill_wall(mut picture, tiles, lens, column, hit.depth, ceiling, floor, look)
-        fill(mut picture, column, floor, gap.bottom, flat_color(sector.floor.picture))
+        fill_surface(mut picture, map, tiles, lens, ray, column, hit.depth, floor, gap.bottom, sector, sector.floor)
         return Gap { top: gap.bottom, bottom: gap.bottom }
     }
     let open = Gap {
@@ -146,7 +146,7 @@ priv fn draw_sector(
     if sector.ceiling.has(resources.map.Surface.SKY) && next.ceiling.has(resources.map.Surface.SKY) {
         open.top = gap.top
     } else {
-        fill(mut picture, column, gap.top, ceiling, flat_color(sector.ceiling.picture))
+        fill_surface(mut picture, map, tiles, lens, ray, column, hit.depth, gap.top, ceiling, sector, sector.ceiling)
         let look = wall_look(map, sector, behind, hit, .Above)
         fill_wall(mut picture, tiles, lens, column, hit.depth, ceiling, open.top, look)
     }
@@ -156,7 +156,7 @@ priv fn draw_sector(
         open.bottom = std.num.max(open.bottom, open.top)
         let look = wall_look(map, sector, behind, hit, .Below)
         fill_wall(mut picture, tiles, lens, column, hit.depth, open.bottom, floor, look)
-        fill(mut picture, column, floor, gap.bottom, flat_color(sector.floor.picture))
+        fill_surface(mut picture, map, tiles, lens, ray, column, hit.depth, floor, gap.bottom, sector, sector.floor)
     }
     open
 }
@@ -176,8 +176,7 @@ priv fn height_of_row(l: Lens, row: i64, depth: f64) -> f64 {
     l.eye.z + (row.to_f64() + 0.5 - l.middle_y) / l.scale_y * depth * Z_PER_UNIT
 }
 
-/// A color that tells tiles apart, for want of their pictures. TODO: draw floors and ceilings with
-/// their tiles.
+/// A color that tells tiles apart, for want of their pictures.
 priv fn flat_color(tile: u16) -> u8 { (tile % 251 + 1).to_u8() }
 
 /// Colors the rows of a column from `from` up to but not including `to`.

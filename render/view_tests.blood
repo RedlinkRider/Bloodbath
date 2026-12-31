@@ -239,7 +239,9 @@ test "survives damaged maps" (seed: u64, mut t: std.Tape) {
         }
     }
     let eye = Eye { sector: t.pick(3).to_u16(), ..looking(t.pick(2048).to_f64()) }
-    let picture = draw_flat(map, eye, 16, 9)
+    let tiles = Tiles.new()
+    for number in tiles_of(map) { tiles.put(number, numbered(3, 5)) }
+    let picture = draw(map, tiles, eye, 16, 9)
     assert picture.pixels.len() == 16 * 9
     assert picture.holes <= 16 * 9
 }

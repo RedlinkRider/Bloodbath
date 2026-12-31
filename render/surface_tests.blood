@@ -1,0 +1,58 @@
+/// The maps and pictures here are made up. `numbered` and `numbered_tiles` are in `wall_tests.blood`.
+namespace render
+
+/// Which pixel of its picture the square's floor shows at x 48, y 32, before offsets. That is 3 and
+/// 2 pixels from the map's middle, and 9.25 and 8.25 from the corner where the first wall starts.
+priv fn pixel_at(flags: u16, slope: i16) -> (f64, f64) {
+    let map = square()
+    map.sectors[0].floor = resources.map.Surface { flags, slope, ..map.sectors[0].floor }
+    let axes = axes_of(map, map.sectors[0], map.sectors[0].floor)
+    (pixel_on(axes.0, 48.0, 32.0), pixel_on(axes.1, 48.0, 32.0))
+}
+
+test "flags turn a floor's picture" {
+    assert pixel_at(0, 0) == (3.0, -2.0)
+    assert pixel_at(resources.map.Surface.FLIP_X, 0) == (-3.0, -2.0)
+    assert pixel_at(resources.map.Surface.FLIP_Y, 0) == (3.0, 2.0)
+    assert pixel_at(resources.map.Surface.SWAP_XY, 0) == (-2.0, 3.0)
+    // Flips come after the swap.
+    assert pixel_at(resources.map.Surface.SWAP_XY | resources.map.Surface.FLIP_X, 0) == (2.0, 3.0)
+    assert pixel_at(resources.map.Surface.HALF_SIZE, 0) == (6.0, -4.0)
+}
+
+test "a floor's picture can follow the first wall" {
+    assert pixel_at(resources.map.Surface.ALONG_WALL, 0) == (9.25, 8.25)
+    // On a slope of 45 degrees the way down is longer by the root of 2. A level floor ignores it.
+    let sloped = pixel_at(resources.map.Surface.ALONG_WALL | resources.map.Surface.SLOPED, 4096)
+    assert sloped.0 == 9.25 && (sloped.1 - 8.25 * 2.0f64.sqrt()).abs() < 0.000001
+    assert pixel_at(resources.map.Surface.ALONG_WALL, 4096) == (9.25, 8.25)
+}
+
+test "a floor shows the pixel where the line of sight meets it" {
+    let map = square()
+    let tiles = numbered_tiles(20)
+    // In the last row one looks down 149.5 pixels: 0.623 units for each unit of depth. The floor is
+    // 50 units below, so the place is 80.3 units ahead and just right of the middle: pixel 5, -1.
+    assert at(draw(map, tiles, looking(0.0), 400, 300), 200, 299) == 0x5f
+    // An eighth of its 8 columns and 3 of its 16 rows further.
+    map.sectors[0].floor = resources.map.Surface { x_offset: 32, y_offset: 48, ..map.sectors[0].floor }
+    assert at(draw(map, tiles, looking(0.0), 400, 300), 200, 299) == 0x62
+}
+
+test "a sloped floor is met where it really is" {
+    let map = square()
+    // Looking down the map, the floor is 25 units below the eye and falls 1 unit every 4. The last
+    // row meets it 67 units ahead, not 40 as if it were level: pixel -1, -5.
+    map.sectors[0].floor = resources.map.Surface { z: 0, slope: 1024, flags: resources.map.Surface.SLOPED, ..map.sectors[0].floor }
+    let picture = draw(map, numbered_tiles(20), looking(512.0), 400, 300)
+    assert at(picture, 200, 299) == 0x7b
+}
+
+test "a ceiling shows its picture and a sky does not yet" {
+    let map = square()
+    let tiles = numbered_tiles(10)
+    // As the floor above, 80.3 units ahead.
+    assert at(draw(map, tiles, looking(0.0), 400, 300), 200, 0) == 0x5f
+    map.sectors[0].ceiling.flags = resources.map.Surface.SKY
+    assert at(draw(map, tiles, looking(0.0), 400, 300), 200, 0) == CEILING
+}
