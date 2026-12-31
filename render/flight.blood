@@ -6,6 +6,9 @@ namespace render
 /// to the other wall, but never through.
 priv const WALL_GAP: f64 = 48.0
 
+/// With less room than this behind a portal, in map units, the eye does not go through.
+priv const THIN: f64 = 4.0
+
 /// How near it comes to floors and ceilings, in height units.
 priv const FLOOR_GAP: f64 = 1024.0
 
@@ -43,36 +46,59 @@ priv fn between(space: Space, z: f64) -> f64 {
     std.num.clamp(z, space.ceiling + FLOOR_GAP, space.floor - FLOOR_GAP)
 }
 
+/// A portal that a move went through, and the eye just before it.
+priv struct Passed { eye: Eye, depth: f64, hit: Hit }
+
 /// Moves the eye in a straight line until something is in the way. Returns the rest of the move,
 /// turned along that wall.
 priv fn travel(map: resources.map.Map, mut eye: Eye, by_x: f64, by_y: f64) -> (f64, f64) {
     // At a depth of 1 the ray is where the move ends.
     let ray = Ray { x: eye.x, y: eye.y, step_x: by_x, step_y: by_y }
     let depth: f64 = 0.0
+    let passed: Vec<Passed> = []
     // As in `draw_column`, a line crosses each wall at most once.
     for _ in 0..=map.walls.len() {
         if eye.sector.to_u64() >= map.sectors.len() { break }
         let .Some(hit) = leave(ray, map, map.sectors[eye.sector.to_u64()], depth) else { break }
         if passage(map, eye, hit, ray) is .Some(next) {
             if hit.depth >= 1.0 { return arrive(mut eye, ray, 1.0) }
-            depth = hit.depth
+            let behind = hit.depth
+            passed.push(Passed { eye, depth, hit })
+            depth = behind
             eye.sector = next.0
             eye.z = next.1
             continue
         }
+        let stop = hit.depth - WALL_GAP / nearing(ray, hit)
+        if stop >= 1.0 { return arrive(mut eye, ray, 1.0) }
+        while stop < depth {
+            let last = passed.pop() catch { std.NotFound { .. } => { stop = depth; break } }
+            if (hit.depth - depth) * nearing(ray, hit) > THIN {
+                // Halfway to the wall, as on the portal's own line the eye could not slide.
+                stop = (depth + hit.depth) / 2.0
+                break
+            }
+            // Behind the last portal is no room, as in the tip of a corner. So it counts as a wall.
+            eye = last.eye
+            depth = last.depth
+            hit = last.hit
+            stop = hit.depth - WALL_GAP / nearing(ray, hit)
+        }
+        let _ = arrive(mut eye, ray, stop)
         let along_x = hit.end.x.to_f64() - hit.wall.x.to_f64()
         let along_y = hit.end.y.to_f64() - hit.wall.y.to_f64()
-        let length = (along_x * along_x + along_y * along_y).sqrt()
-        // How fast the ray nears the wall. Above 0, as it crosses it.
-        let nearing = (by_x * along_y - by_y * along_x).abs() / length
-        let stop = std.num.max(hit.depth - WALL_GAP / nearing, depth)
-        if stop >= 1.0 { return arrive(mut eye, ray, 1.0) }
-        let _ = arrive(mut eye, ray, stop)
-        let rest = (1.0 - stop) * (by_x * along_x + by_y * along_y) / (length * length)
+        let rest = (1.0 - stop) * (by_x * along_x + by_y * along_y) / (along_x * along_x + along_y * along_y)
         return (rest * along_x, rest * along_y)
     }
     // Only a damaged map gets here. Where the ray last was is still in a sector.
     arrive(mut eye, ray, depth)
+}
+
+/// How many units the ray nears a wall in a depth of 1. Above 0, as it crosses the wall.
+priv fn nearing(ray: Ray, hit: Hit) -> f64 {
+    let along_x = hit.end.x.to_f64() - hit.wall.x.to_f64()
+    let along_y = hit.end.y.to_f64() - hit.wall.y.to_f64()
+    (ray.step_x * along_y - ray.step_y * along_x).abs() / (along_x * along_x + along_y * along_y).sqrt()
 }
 
 /// Puts the eye on the ray. Nothing is left of the move.

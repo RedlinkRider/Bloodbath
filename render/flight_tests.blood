@@ -55,8 +55,61 @@ test "a portal does not keep the eye away" {
     add_room(mut map, 1000, -1000, 1010, 1000, -20000, 20000)
     join(mut map, 1, 7, 0, 1)
     let squeezed = moved(map, looking(0.0), 5000.0, 0.0, 0.0)
-    assert is_at(squeezed, 1000.0, 0.0, 1)
-    assert is_at(moved(map, squeezed, -500.0, 0.0, 0.0), 500.0, 0.0, 0)
+    assert is_at(squeezed, 1005.0, 0.0, 1)
+    assert is_at(moved(map, squeezed, -500.0, 0.0, 0.0), 505.0, 0.0, 0)
+}
+
+test "an eye slides along the wall of a thin room" {
+    // One on each side of the first room, too thin to keep off the wall.
+    let map = empty_map()
+    add_room(mut map, -1000, -1000, 1000, 1000, -20000, 20000)
+    add_room(mut map, -1000, -1010, 1000, -1000, -20000, 20000)
+    add_room(mut map, 1000, -1000, 1010, 1000, -20000, 20000)
+    add_room(mut map, -1000, 1000, 1000, 1010, -20000, 20000)
+    add_room(mut map, -1010, -1000, -1000, 1000, -20000, 20000)
+    join(mut map, 0, 6, 0, 1)
+    join(mut map, 1, 11, 0, 2)
+    join(mut map, 2, 12, 0, 3)
+    join(mut map, 3, 17, 0, 4)
+    let ways: Vec<(f64, f64)> = [(0.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0)]
+    let sides: Vec<f64> = [-5000.0, 5000.0]
+    let pushes: Vec<f64> = [0.0, 300.0]
+    for way in ways {
+        for side in sides {
+            let inside = moved(map, looking(0.0), way.0 * 5000.0, way.1 * 5000.0, 0.0)
+            assert inside.sector != 0
+            // Also while it still pushes against the wall.
+            for push in pushes {
+                let slid = moved(map, inside, way.1 * side + way.0 * push, way.0 * side + way.1 * push, 0.0)
+                assert slid.sector == inside.sector
+                assert near((way.1 * slid.x + way.0 * slid.y) * side, 952.0 * side.abs())
+            }
+        }
+    }
+}
+
+test "a move through the corner of a doorway stays in the rooms" {
+    let start = Eye { x: 2952.0, y: 952.0, sector: 1, ..looking(0.0) }
+    let eye = moved(halls(0), start, -1998.0, -1998.0, 0.0)
+    assert is_at(eye, 1048.0, -952.0, 1)
+}
+
+test "pushing into the tip of a corner does not end on it" {
+    // Behind the right wall of the first room a triangle, whose tip is at (1000, -1000).
+    let map = empty_map()
+    add_room(mut map, -1000, -1000, 1000, 1000, -20000, 20000)
+    add_room(mut map, 1000, -1000, 1400, 1000, -20000, 20000)
+    map.walls[5].x = 1000
+    join(mut map, 1, 7, 0, 1)
+    let ways: Vec<(f64, f64)> = [(30.0, -90.0), (-30.0, -90.0), (90.0, -10.0)]
+    for way in ways {
+        let eye = moved(map, looking(0.0), 1000.0, 500.0, 0.0)
+        for i in 0..400 {
+            let back = if i % 2 == 0 { 0.0 } else { -20.0 }
+            eye = moved(map, eye, way.0 + back, way.1, 0.0)
+            assert eye.y > -999.0
+        }
+    }
 }
 
 test "a small step lifts the eye, a high one is in the way" {
@@ -115,7 +168,8 @@ test "no flight leaves the rooms" (seed: u64, mut t: std.Tape) {
         let by_y = t.pick(4001).to_f64() - 2000.0
         eye = moved(map, eye, by_x, by_y, t.pick(40001).to_f64() - 20000.0)
         assert eye.x > -1000.0 && eye.x < 3000.0 && eye.y > -1000.0 && eye.y < 1000.0
-        assert eye.sector == (if eye.x > 1000.0 { 1u16 } else { 0 })
+        // Right on the line between them either is fine.
+        assert near(eye.x, 1000.0) || eye.sector == (if eye.x > 1000.0 { 1u16 } else { 0 })
         assert eye.z < (if eye.sector == 1 { 15000.0 } else { 20000.0 })
     }
 }
