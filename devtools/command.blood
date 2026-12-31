@@ -46,7 +46,7 @@ priv enum Tool {
         @cli.Command(value_name: "SKILL", help: "Show what is there at this difficulty, from 1, the easiest, to 5 [default: 3]")
         skill: Option<u32>,
     },
-    @cli.Command(help: "Show a map in a window. Esc closes it")
+    @cli.Command(help: "Fly through a map in a window. W A S D fly, Space and C go up and down, Shift is faster, arrow keys or the held left mouse button look around, 1 to 8 jump to a start, Esc closes")
     Fly {
         @cli.Command(positional: true, value_name: "GAME_DIR", help: "The folder with the game's files")
         game: str,

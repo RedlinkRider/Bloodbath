@@ -20,6 +20,8 @@ priv struct Scene {
     palette: resources.palette.Palette,
     /// Where the options say to look from.
     eye: render.Eye,
+    /// Where each of the 8 players starts, as far as the map has them.
+    starts: Vec<Option<render.Eye>>,
 }
 
 priv fn load_scene(game: str, name: str, options: ViewOptions) -> Scene needs { std.sys.Fs } fails { Failure } {
@@ -27,6 +29,11 @@ priv fn load_scene(game: str, name: str, options: ViewOptions) -> Scene needs { 
     if skill < 1 || skill > 5 { fail .Unusable { path: "--skill", reason: "it goes from 1 to 5" } }
     let map = read_map(game, name)?
     let eye = find_eye(map, name, options)?
+    let starts: Vec<Option<render.Eye>> = []
+    for player in 1u32..=8 {
+        // A map without this start is fine as long as nobody asks for it.
+        starts.push(try { .Some(eye_of_start(map, name, player, .None)?) } catch { Failure.Unusable { .. } | Failure.File(_) => .None })
+    }
     let present: Vec<resources.map.Sprite> = []
     for sprite in map.sprites {
         if sprite.is_present((skill - 1).to_u8()) { present.push(sprite) }
@@ -34,7 +41,7 @@ priv fn load_scene(game: str, name: str, options: ViewOptions) -> Scene needs { 
     map.sprites = present
     let paint = read_paint(game, map)?
     let palette = main_palette(game)?
-    Scene { map, paint, palette, eye }
+    Scene { map, paint, palette, eye, starts }
 }
 
 /// The pictures that a map needs, and the tables for darkness and translucency.
@@ -78,7 +85,11 @@ priv fn find_eye(map: resources.map.Map, name: str, options: ViewOptions) -> ren
         }
         return eye_at(place[0], place[1], place[2], options.angle ?? 0, sector)
     }
-    let player = options.start ?? 1
+    eye_of_start(map, name, options.start ?? 1, options.angle)?
+}
+
+/// The eye of a player who starts, turned to `angle` if there is one.
+priv fn eye_of_start(map: resources.map.Map, name: str, player: u32, angle: Option<i32>) -> render.Eye fails { Failure } {
     let marker: Option<resources.map.Sprite> = if player >= 1 && player <= 8 { map.start_marker((player - 1).to_i16()) } else { .None }
     let .Some(start) = marker else {
         fail .Unusable { path: "--start", reason: "$name has no start for player $player" }
@@ -87,7 +98,7 @@ priv fn find_eye(map: resources.map.Map, name: str, options: ViewOptions) -> ren
         fail .Unusable { path: "--start", reason: "the start of player $player lies in no sector" }
     }
     let z = std.i32.saturating_sub(start.z, EYE_ABOVE_START)
-    eye_at(start.x, start.y, z, options.angle ?? start.angle.to_i32(), sector)
+    eye_at(start.x, start.y, z, angle ?? start.angle.to_i32(), sector)
 }
 
 priv fn eye_at(x: i32, y: i32, z: i32, angle: i32, sector: u16) -> render.Eye {

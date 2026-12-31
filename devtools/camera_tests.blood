@@ -1,0 +1,209 @@
+namespace devtools
+
+/// A flight in a room so wide and high that nothing is in the way. The eye looks along the x axis.
+priv fn wide_flight() -> Flight needs { std.sys.Fs } fails { std.sys.IoError, Failure } {
+    let f = small_flight()?
+    for i in 0..f.scene.map.walls.len() {
+        f.scene.map.walls[i].x *= 1000
+        f.scene.map.walls[i].y *= 1000
+    }
+    f.scene.map.sectors[0].ceiling.z *= 1000
+    f.scene.map.sectors[0].floor.z *= 1000
+    f.eye = render.Eye { x: -500000.0, y: 1000000.0, z: 0.0, angle: 0.0, horizon: 0.5, sector: 0 }
+    f
+}
+
+priv fn close_to(a: f64, b: f64) -> bool { (a - b).abs() < 0.01 }
+
+/// How far the eye went from where `wide_flight` puts it.
+priv fn has_moved(f: Flight, x: f64, y: f64, z: f64) -> bool {
+    close_to(f.eye.x + 500000.0, x) && close_to(f.eye.y - 1000000.0, y) && close_to(f.eye.z, z)
+}
+
+priv fn key(mut f: Flight, number: u32, pressed: bool) { handle(mut f, .Key { time_ms: 0, key: number, pressed }) }
+
+priv fn point_at(mut f: Flight, x: i32, y: i32) {
+    handle(mut f, .PointerMotion { time_ms: 0, sx: bwl.Fixed.from_int(x), sy: bwl.Fixed.from_int(y) })
+}
+
+/// Lets the desktop ask for pictures at these times.
+priv fn ask_at(mut f: Flight, times: [u32]) {
+    for time_ms in times { handle(mut f, .FrameDone { time_ms }) }
+}
+
+test "held keys fly in their direction" {
+    provide { std.sys.MemFs } {
+        let far: f64 = 120.0
+        let cases: Vec<(u32, f64, f64, f64)> = [
+            (KEY_W, far, 0.0, 0.0), (KEY_S, -far, 0.0, 0.0),
+            (KEY_D, 0.0, far, 0.0), (KEY_A, 0.0, -far, 0.0),
+            (KEY_SPACE, 0.0, 0.0, -960.0), (KEY_C, 0.0, 0.0, 960.0),
+        ]
+        for case in cases {
+            let f = wide_flight()?
+            key(mut f, case.0, true)
+            ask_at(mut f, [1000, 1040])
+            assert has_moved(f, case.1, case.2, case.3)
+            key(mut f, case.0, false)
+            ask_at(mut f, [1080])
+            assert has_moved(f, case.1, case.2, case.3)
+        }
+    }
+}
+
+test "forward is where the eye looks, and Shift is faster" {
+    provide { std.sys.MemFs } {
+        let f = wide_flight()?
+        f.eye.angle = 512.0
+        key(mut f, KEY_W, true)
+        ask_at(mut f, [0, 10])
+        assert has_moved(f, 0.0, 30.0, 0.0)
+        key(mut f, KEY_RIGHT_SHIFT, true)
+        ask_at(mut f, [20])
+        assert has_moved(f, 0.0, 120.0, 0.0)
+        key(mut f, KEY_W, false)
+        key(mut f, KEY_D, true)
+        ask_at(mut f, [30])
+        assert has_moved(f, -90.0, 120.0, 0.0)
+    }
+}
+
+test "two directions at once are not faster, and opposite ones cancel" {
+    provide { std.sys.MemFs } {
+        let f = wide_flight()?
+        key(mut f, KEY_W, true)
+        key(mut f, KEY_D, true)
+        ask_at(mut f, [0, 10])
+        assert has_moved(f, 21.2132, 21.2132, 0.0)
+        key(mut f, KEY_S, true)
+        key(mut f, KEY_A, true)
+        ask_at(mut f, [20])
+        assert has_moved(f, 21.2132, 21.2132, 0.0)
+    }
+}
+
+test "the way does not depend on how often pictures come" {
+    provide { std.sys.MemFs } {
+        let few = wide_flight()?
+        let many = wide_flight()?
+        key(mut few, KEY_W, true)
+        key(mut many, KEY_W, true)
+        ask_at(mut few, [0, 40])
+        ask_at(mut many, [0, 5, 13, 21, 30, 40])
+        assert has_moved(few, 120.0, 0.0, 0.0) && has_moved(many, 120.0, 0.0, 0.0)
+        // The desktop's clock starts again from 0.
+        let late = wide_flight()?
+        key(mut late, KEY_W, true)
+        ask_at(mut late, [0xffff_fff6, 10])
+        assert has_moved(late, 60.0, 0.0, 0.0)
+    }
+}
+
+test "after a pause the eye does not leap" {
+    provide { std.sys.MemFs } {
+        let f = wide_flight()?
+        ask_at(mut f, [0])
+        key(mut f, KEY_W, true)
+        ask_at(mut f, [60000])
+        assert has_moved(f, 150.0, 0.0, 0.0)
+    }
+}
+
+test "losing the keyboard lets go of all keys" {
+    provide { std.sys.MemFs } {
+        let f = wide_flight()?
+        key(mut f, KEY_W, true)
+        key(mut f, KEY_LEFT, true)
+        handle(mut f, .KeyboardLeave)
+        ask_at(mut f, [0, 40])
+        assert has_moved(f, 0.0, 0.0, 0.0) && f.eye.angle == 0.0
+    }
+}
+
+test "arrow keys look around, within limits" {
+    provide { std.sys.MemFs } {
+        let f = wide_flight()?
+        key(mut f, KEY_LEFT, true)
+        key(mut f, KEY_UP, true)
+        ask_at(mut f, [0, 20])
+        assert close_to(f.eye.angle, 2048.0 - 10.24) && close_to(f.eye.horizon * 100.0, 51.0)
+        for i in 1u32..100 { ask_at(mut f, [20 + i * 40]) }
+        assert f.eye.horizon == 1.0 && f.eye.angle >= 0.0 && f.eye.angle < 2048.0
+        assert has_moved(f, 0.0, 0.0, 0.0)
+    }
+}
+
+test "the mouse looks around only while its left button is held" {
+    provide { std.sys.MemFs } {
+        let f = wide_flight()?
+        point_at(mut f, 100, 100)
+        point_at(mut f, 150, 100)
+        assert f.eye.angle == 0.0
+        handle(mut f, .PointerButton { time_ms: 0, button: 273, pressed: true })
+        point_at(mut f, 160, 100)
+        assert f.eye.angle == 0.0
+        handle(mut f, .PointerButton { time_ms: 0, button: LEFT_BUTTON, pressed: true })
+        point_at(mut f, 180, 60)
+        assert close_to(f.eye.angle, 20.0) && close_to(f.eye.horizon * 100.0, 56.0)
+        handle(mut f, .PointerButton { time_ms: 0, button: LEFT_BUTTON, pressed: false })
+        point_at(mut f, 300, 300)
+        assert close_to(f.eye.angle, 20.0)
+        // Nor after the pointer was away, where the button may have been let go.
+        handle(mut f, .PointerButton { time_ms: 0, button: LEFT_BUTTON, pressed: true })
+        handle(mut f, .PointerLeave)
+        handle(mut f, .PointerEnter { sx: bwl.Fixed.from_int(0), sy: bwl.Fixed.from_int(0) })
+        point_at(mut f, 50, 50)
+        assert close_to(f.eye.angle, 20.0)
+    }
+}
+
+test "a number key jumps to that player's start" {
+    provide { std.sys.MemFs } {
+        write_game(room_archive([start_marker()], .Some(2)))?
+        let options = ViewOptions { start: .None, at: .Some("-500,1000,0"), angle: .None, size: .None, skill: .None }
+        let f = new_flight(load_scene("game", "E1M1", options)?)
+        key(mut f, KEY_1, true)
+        assert f.eye.x == -500.0
+        key(mut f, KEY_1 + 2, true)
+        assert f.eye.x == 916.0 && f.eye.y == 1000.0
+        key(mut f, KEY_8, true)
+        assert f.eye.x == 916.0
+    }
+}
+
+test "pictures follow while something is held, and stop after" {
+    provide { std.sys.MemFs } {
+        let f = wide_flight()?
+        assert next_picture(mut f, (4, 3)) is .Some(_)
+        ask_at(mut f, [0])
+        assert next_picture(mut f, (4, 3)) is .None
+        key(mut f, KEY_W, true)
+        for i in 1u32..4 {
+            assert next_picture(mut f, (4, 3)) is .Some(_)
+            assert next_picture(mut f, (4, 3)) is .None
+            ask_at(mut f, [i * 16])
+        }
+        // One more shows where the last move ended.
+        key(mut f, KEY_W, false)
+        assert next_picture(mut f, (4, 3)) is .Some(_)
+        ask_at(mut f, [64])
+        assert next_picture(mut f, (4, 3)) is .None
+    }
+}
+
+test "turning with the mouse gives a new picture, mere pointing does not" {
+    provide { std.sys.MemFs } {
+        let f = wide_flight()?
+        assert next_picture(mut f, (4, 3)) is .Some(_)
+        ask_at(mut f, [0])
+        point_at(mut f, 10, 10)
+        assert next_picture(mut f, (4, 3)) is .None
+        handle(mut f, .PointerButton { time_ms: 0, button: LEFT_BUTTON, pressed: true })
+        point_at(mut f, 20, 10)
+        assert next_picture(mut f, (4, 3)) is .Some(_)
+    }
+}
+
+test "the place it prints is one that the options take" {
+    assert place_of(render.Eye { x: -500.4, y: 12.6, z: -14512.0, angle: 2047.9, horizon: 0.5, sector: 3 }) == "--at -500,13,-14512 --angle 0"
+}

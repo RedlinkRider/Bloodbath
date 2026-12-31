@@ -1,35 +1,81 @@
-/// Shows a map in a window.
+/// Shows a map in a window, to fly through.
 namespace devtools
 
-/// `KEY_ESC` of Linux. Keys are numbered by their place on the keyboard, not by what is printed on them.
-priv const ESCAPE: u32 = 1
+priv const KEY_ESCAPE: u32 = 1
+
+/// `BTN_LEFT` of Linux.
+priv const LEFT_BUTTON: u32 = 272
 
 /// What the window shows, and whether it is time for the next picture. Knows events, but no desktop.
 pub struct Flight {
     priv scene: Scene,
+    priv eye: render.Eye,
+    priv camera: Camera,
     /// The desktop asks for each next picture, so that none is drawn in vain.
     priv wanted: bool,
+    /// When it last asked, by its own clock, or `.None` before the first time.
+    priv asked_ms: Option<u32>,
     /// The size of the last picture, 0 before the first.
     priv shown: (u32, u32),
+    /// Whether the last picture is out of date for another reason than its size.
+    priv stale: bool,
     priv over: bool,
 }
 
-priv fn new_flight(move scene: Scene) -> Flight { Flight { scene, wanted: true, shown: (0, 0), over: false } }
+priv fn new_flight(move scene: Scene) -> Flight {
+    let eye = scene.eye
+    Flight { scene, eye, camera: new_camera(), wanted: true, asked_ms: .None, shown: (0, 0), stale: true, over: false }
+}
 
-/// `bloodbath dev fly`: opens a window and shows the map until it is closed.
-priv fn fly(game: str, name: str, options: ViewOptions) needs { std.sys.Fs, Desktop } fails { Failure } {
+/// `bloodbath dev fly`: opens a window to fly through the map until it is closed, and then prints
+/// where the eye was.
+priv fn fly(game: str, name: str, options: ViewOptions) needs { std.sys.Fs, std.sys.Stdio, Desktop } fails { Failure } {
     let (width, height) = view_size(options)?
     let flight = new_flight(load_scene(game, name, options)?)
     Desktop.show(mut flight, "Bloodbath: $name", width, height)?
+    std.sys.Stdio.write_out("${place_of(flight.eye)}\n") catch { error => fail Failure.File(error) }
+}
+
+/// The options of `dev view` and `dev fly` for this place, in whole numbers.
+priv fn place_of(eye: render.Eye) -> str {
+    "--at ${eye.x.round().to_i64()},${eye.y.round().to_i64()},${eye.z.round().to_i64()} --angle ${eye.angle.round().to_i64() & 2047}"
 }
 
 priv fn handle(mut f: Flight, event: bwl.ClientEvent) {
     match event {
-        .FrameDone { .. } => { f.wanted = true },
+        .FrameDone { time_ms } => {
+            if f.asked_ms is .Some(before) {
+                // The clock starts again from 0 after 49 days.
+                let passed = std.u32.wrapping_sub(time_ms, before)
+                advance(f.camera, f.scene.map, mut f.eye, passed.to_f64() / 1000.0)
+            }
+            f.asked_ms = .Some(time_ms)
+            f.wanted = true
+            f.stale = f.stale || f.camera.keys.len() > 0
+        },
         .CloseRequested => { f.over = true },
-        .Key { key, pressed, .. } => { if pressed && key == ESCAPE { f.over = true } },
+        .Key { key, pressed, .. } => { handle_key(mut f, key, pressed) },
+        // What is let go elsewhere is not reported here.
+        .KeyboardLeave => { f.camera.keys = [] },
+        .PointerEnter { sx, sy } => { f.camera.pointer = .Some((sx.to_f64(), sy.to_f64())) },
+        .PointerLeave => { f.camera.dragging = false },
+        .PointerButton { button, pressed, .. } => { if button == LEFT_BUTTON { f.camera.dragging = pressed } },
+        .PointerMotion { sx, sy, .. } => {
+            point(mut f.camera, mut f.eye, sx.to_f64(), sy.to_f64())
+            f.stale = f.stale || f.camera.dragging
+        },
         _ => {},
     }
+}
+
+priv fn handle_key(mut f: Flight, key: u32, pressed: bool) {
+    if pressed && key == KEY_ESCAPE { f.over = true }
+    if pressed && key >= KEY_1 && key <= KEY_8 {
+        if f.scene.starts[(key - KEY_1).to_u64()] is .Some(start) { f.eye = start }
+    }
+    press(mut f.camera, key, pressed)
+    // Also a picture that looks the same makes the desktop ask again, which moves the eye.
+    f.stale = true
 }
 
 /// The next picture for a window of this size, or `.None` while nothing new is to be seen.
@@ -37,9 +83,10 @@ priv fn next_picture(mut f: Flight, size: (u32, u32)) -> Option<bwl.PixelCanvas>
     // A window can be larger than what we draw, or have no size for a moment.
     let width = std.num.clamp(size.0, 1, VIEW_PIXELS)
     let height = std.num.clamp(size.1, 1, VIEW_PIXELS)
-    if !f.wanted || f.shown == (width, height) { return .None }
+    if !f.wanted || (!f.stale && f.shown == (width, height)) { return .None }
     f.wanted = false
+    f.stale = false
     f.shown = (width, height)
-    let picture = render.draw(f.scene.map, f.scene.paint, f.scene.eye, width, height)
+    let picture = render.draw(f.scene.map, f.scene.paint, f.eye, width, height)
     .Some(bwl.PixelCanvas { width, height, rgba: colors_of(picture, f.scene.palette) })
 }

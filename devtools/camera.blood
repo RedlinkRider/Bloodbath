@@ -1,0 +1,95 @@
+/// Steers a flying eye with keys and mouse. Knows no window.
+namespace devtools
+
+/// Keys as Linux numbers them: by their place on the keyboard, not by what is printed on them.
+priv const KEY_1: u32 = 2
+priv const KEY_8: u32 = 9
+priv const KEY_W: u32 = 17
+priv const KEY_A: u32 = 30
+priv const KEY_S: u32 = 31
+priv const KEY_D: u32 = 32
+priv const KEY_C: u32 = 46
+priv const KEY_SPACE: u32 = 57
+priv const KEY_LEFT_SHIFT: u32 = 42
+priv const KEY_RIGHT_SHIFT: u32 = 54
+priv const KEY_UP: u32 = 103
+priv const KEY_LEFT: u32 = 105
+priv const KEY_RIGHT: u32 = 106
+priv const KEY_DOWN: u32 = 108
+
+/// Map units in a second, and how much faster Shift makes it.
+priv const SPEED: f64 = 3000.0
+priv const FASTER: f64 = 3.0
+/// Height units in a second. A map unit is 16 of them, so this is half as fast.
+priv const CLIMB_SPEED: f64 = 24000.0
+
+/// With the arrow keys: a quarter turn, and half the picture's height, in a second.
+priv const KEY_TURN: f64 = 512.0
+priv const KEY_TILT: f64 = 0.5
+/// With the mouse, for each unit the pointer moves.
+priv const MOUSE_TURN: f64 = 1.0
+priv const MOUSE_TILT: f64 = 0.0015
+
+/// The longest step in seconds, so that the eye does not leap after a pause.
+priv const LONGEST_STEP: f64 = 0.05
+
+/// What is held down.
+priv struct Camera {
+    keys: Vec<u32>,
+    /// Whether moving the mouse turns the eye.
+    dragging: bool,
+    /// Where the pointer was last, or `.None` before it came in.
+    pointer: Option<(f64, f64)>,
+}
+
+priv fn new_camera() -> Camera { Camera { keys: [], dragging: false, pointer: .None } }
+
+priv fn press(mut c: Camera, key: u32, pressed: bool) {
+    let others: Vec<u32> = []
+    for held in c.keys {
+        if held != key { others.push(held) }
+    }
+    if pressed { others.push(key) }
+    c.keys = others
+}
+
+/// 1, -1 or 0, depending on which of two opposite keys are held.
+priv fn way(c: Camera, forward: u32, back: u32) -> f64 {
+    (if c.keys.contains(forward) { 1.0 } else { 0.0 }) - (if c.keys.contains(back) { 1.0 } else { 0.0 })
+}
+
+/// Turns the eye by the way the pointer went, if the button is held.
+priv fn point(mut c: Camera, mut eye: render.Eye, x: f64, y: f64) {
+    if c.dragging && c.pointer is .Some(last) {
+        turn(mut eye, (x - last.0) * MOUSE_TURN, (last.1 - y) * MOUSE_TILT)
+    }
+    c.pointer = .Some((x, y))
+}
+
+/// Turns the eye to the right and upwards.
+priv fn turn(mut eye: render.Eye, right: f64, up: f64) {
+    let angle = eye.angle + right
+    eye.angle = angle - (angle / 2048.0).floor() * 2048.0
+    eye.horizon = std.num.clamp(eye.horizon + up, 0.0, 1.0)
+}
+
+/// Moves the eye as the held keys say, for a time in seconds.
+priv fn advance(c: Camera, map: resources.map.Map, mut eye: render.Eye, seconds: f64) {
+    let time = std.num.min(seconds, LONGEST_STEP)
+    turn(mut eye, way(c, KEY_RIGHT, KEY_LEFT) * KEY_TURN * time, way(c, KEY_UP, KEY_DOWN) * KEY_TILT * time)
+    let ahead = way(c, KEY_W, KEY_S)
+    let right = way(c, KEY_D, KEY_A)
+    let down = way(c, KEY_C, KEY_SPACE)
+    if ahead == 0.0 && right == 0.0 && down == 0.0 { return }
+    let fast = if c.keys.contains(KEY_LEFT_SHIFT) || c.keys.contains(KEY_RIGHT_SHIFT) { FASTER } else { 1.0 }
+    // Two directions at once are not faster than one.
+    let both: f64 = if ahead != 0.0 && right != 0.0 { (0.5f64).sqrt() } else { 1.0 }
+    let along = SPEED * fast * both * time
+    let angle = eye.angle * std.f64.PI / 1024.0
+    eye = render.moved(
+        map, eye,
+        (ahead * angle.cos() - right * angle.sin()) * along,
+        (ahead * angle.sin() + right * angle.cos()) * along,
+        down * CLIMB_SPEED * fast * time,
+    )
+}

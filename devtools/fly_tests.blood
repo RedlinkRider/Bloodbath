@@ -58,11 +58,11 @@ test "a window without a size gets a picture of one pixel" {
 test "only pressing Escape or closing ends the flight" {
     provide { std.sys.MemFs } {
         let flight = small_flight()?
-        for event in [bwl.ClientEvent.Key { time_ms: 0, key: ESCAPE, pressed: false }, .KeyboardLeave, .PointerLeave] {
+        for event in [bwl.ClientEvent.Key { time_ms: 0, key: KEY_ESCAPE, pressed: false }, .KeyboardLeave, .PointerLeave] {
             handle(mut flight, event)
             assert !flight.over
         }
-        handle(mut flight, .Key { time_ms: 0, key: ESCAPE, pressed: true })
+        handle(mut flight, .Key { time_ms: 0, key: KEY_ESCAPE, pressed: true })
         assert flight.over
     }
 }
