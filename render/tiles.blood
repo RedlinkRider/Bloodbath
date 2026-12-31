@@ -1,0 +1,27 @@
+namespace render
+
+/// The pictures a map needs, by tile number. A missing one is drawn as a flat color.
+pub struct Tiles { priv slots: Vec<Option<resources.art.Tile>> }
+
+pub fn Tiles.new() -> Tiles { Tiles { slots: [] } }
+
+pub fn Tiles.put(mut t: Tiles, number: u16, move tile: resources.art.Tile) {
+    while t.slots.len() <= number.to_u64() { t.slots.push(.None) }
+    t.slots[number.to_u64()] = .Some(move tile)
+}
+
+/// The numbers of the tiles on a map's walls, floors and ceilings, each once, in rising order.
+pub fn tiles_of(map: resources.map.Map) -> Vec<u16> {
+    let numbers: Vec<u16> = []
+    for sector in map.sectors {
+        numbers.push(sector.ceiling.picture)
+        numbers.push(sector.floor.picture)
+    }
+    for wall in map.walls {
+        numbers.push(wall.picture)
+        if wall.has(resources.map.Wall.ONE_WAY) { numbers.push(wall.cover_picture) }
+    }
+    numbers.sort()
+    numbers.dedup()
+    numbers
+}

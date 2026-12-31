@@ -1,0 +1,74 @@
+/// Puts pictures on walls. Placement as in `prepwall` and `setup_globals_wall2` of NBlood.
+namespace render
+
+/// Which picture a part of a wall shows, and how it is placed.
+@derive(Copy)
+priv struct WallLook {
+    picture: u16,
+    /// The height where the top of the picture lies.
+    z: f64,
+    /// Where along the wall, in pixels of the picture before it repeats.
+    x: i64,
+    y_repeat: u8,
+    /// In 256ths of the picture's height.
+    y_offset: u8,
+    flip_y: bool,
+}
+
+/// Which stretch of the wall is drawn.
+@derive(Copy)
+priv enum Part { Whole, Above, Below }
+
+priv fn wall_look(map: resources.map.Map, sector: resources.map.Sector, behind: Option<resources.map.Sector>, hit: Hit, part: Part) -> WallLook {
+    let wall = hit.wall
+    // Doors and lifts may show the look of the other side below the opening.
+    let source = if part is .Below && wall.has(resources.map.Wall.SWAP_BOTTOM) { other_side(map, wall) } else { wall }
+    let from_bottom = source.has(resources.map.Wall.ALIGN_BOTTOM)
+    let z = match behind {
+        .None => if from_bottom { sector.floor.z } else { sector.ceiling.z },
+        // QUIRK: also below the opening, the other end is this sector's ceiling, not its floor.
+        .Some(next) => if from_bottom { sector.ceiling.z } else if part is .Below { next.floor.z } else { next.ceiling.z },
+    }
+    let covered = part is .Whole && behind is .Some(_)
+    WallLook {
+        picture: if covered { wall.cover_picture } else { source.picture },
+        z: z.to_f64(),
+        x: pixel_along(wall, hit.along) + source.x_offset.to_i64(),
+        y_repeat: wall.y_repeat,
+        y_offset: source.y_offset,
+        flip_y: source.has(resources.map.Wall.FLIP_Y),
+    }
+}
+
+priv fn other_side(map: resources.map.Map, wall: resources.map.Wall) -> resources.map.Wall {
+    let .Some(number) = wall.next_wall else { return wall }
+    if number.to_u64() < map.walls.len() { map.walls[number.to_u64()] } else { wall }
+}
+
+/// Which pixel lies at a share of the wall's length, counted from its start.
+priv fn pixel_along(wall: resources.map.Wall, along: f64) -> i64 {
+    let count = wall.x_repeat.to_i64() * 8
+    if count == 0 { return 0 }
+    let pixel = std.num.clamp((along * count.to_f64()).floor().to_i64(), 0, count - 1)
+    if wall.has(resources.map.Wall.FLIP_X) { count - 1 - pixel } else { pixel }
+}
+
+/// Which row of a picture lies at a height. It may lie outside, as pictures repeat.
+priv fn WallLook.row_at(l: WallLook, z: f64, picture_height: u16) -> i64 {
+    let row = (z - l.z) * l.y_repeat.to_f64() / 2048.0 + l.y_offset.to_f64() * picture_height.to_f64() / 256.0
+    (if l.flip_y { -row } else { row }).floor().to_i64()
+}
+
+/// Draws rows `from` up to but not including `to` of a wall at the given depth.
+priv fn fill_wall(mut picture: Picture, tiles: Tiles, lens: Lens, column: u32, depth: f64, from: i64, to: i64, look: WallLook) {
+    let slot = look.picture.to_u64()
+    if slot >= tiles.slots.len() { return fill(mut picture, column, from, to, flat_color(look.picture)) }
+    let .Some(tile) = tiles.slots[slot] else { return fill(mut picture, column, from, to, flat_color(look.picture)) }
+    let x = look.x.rem_floor(tile.width.to_i64()).to_u16()
+    let row = from
+    while row < to {
+        let y = look.row_at(height_of_row(lens, row, depth), tile.height).rem_floor(tile.height.to_i64()).to_u16()
+        picture.pixels[row.to_u64() * picture.width.to_u64() + column.to_u64()] = tile.color_at(x, y)
+        row += 1
+    }
+}

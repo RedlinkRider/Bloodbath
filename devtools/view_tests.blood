@@ -39,6 +39,13 @@ priv fn room_archive(objects: [Object], player: Option<u16>) -> Vec<u8> {
     out
 }
 
+/// The files of a small game. Its tile file has no picture for the tiles of the room.
+priv fn write_game(archive: Vec<u8>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all("game")?
+    std.sys.Fs.write("game/BLOOD.RFF", archive)?
+    std.sys.Fs.write("game/SHARE000.ART", small_tiles())?
+}
+
 /// A start near the right wall, looking at it.
 priv fn start_marker() -> Object {
     Object { x: 916, y: 1000, status: 10, angle: 0, kind: 1 }
@@ -50,8 +57,7 @@ priv fn looks_at_wall(picture: image.Image) -> bool {
 
 test "view draws from a place in the asked size" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
-        std.sys.Fs.make_dir_all("game")?
-        std.sys.Fs.write("game/BLOOD.RFF", room_archive([], .None))?
+        write_game(room_archive([], .None))?
         assert run(["view", "game", "E1M1", "out.png", "--at", "0,1000,0", "--angle", "-1024", "--size", "40x30"]) == 0
         let picture = image.decode(std.sys.Fs.read("out.png")?, image.Caps.default())?
         assert picture.w == 40 && picture.h == 30
@@ -64,8 +70,7 @@ test "view draws from a place in the asked size" {
 
 test "view looks from the asked player's start" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
-        std.sys.Fs.make_dir_all("game")?
-        std.sys.Fs.write("game/BLOOD.RFF", room_archive([start_marker()], .Some(2)))?
+        write_game(room_archive([start_marker()], .Some(2)))?
         assert run(["view", "game", "E1M1", "out.png", "--start", "3", "--size", "40x30"]) == 0
         assert std.sys.Stdio.Capture.stdout_text()?.contains("from 916.0,1000.0,-14512.0 in sector 0, angle 0.0")
         assert complaint(["view", "game", "E1M1", "out.png"]).contains("E1M1 has no start for player 1")
@@ -74,8 +79,7 @@ test "view looks from the asked player's start" {
 
 test "view says what is wrong with its options" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
-        std.sys.Fs.make_dir_all("game")?
-        std.sys.Fs.write("game/BLOOD.RFF", room_archive([], .None))?
+        write_game(room_archive([], .None))?
         assert complaint(["view", "game", "E1M1", "out.png", "--at", "9999,0,0"]).contains("outside every sector")
         assert complaint(["view", "game", "E1M1", "out.png", "--at", "1,2"]).contains("needs 3 numbers")
         assert complaint(["view", "game", "E1M1", "out.png", "--at", "1,2,z"]).contains("'z' in '1,2,z'")

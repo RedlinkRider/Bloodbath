@@ -1,0 +1,98 @@
+/// The maps and pictures here are made up.
+namespace render
+
+/// A picture in which the color at column x and row y is `x * 16 + y`.
+priv fn numbered(width: u16, height: u16) -> resources.art.Tile {
+    let pixels: Vec<u8> = []
+    for x in 0..width {
+        for y in 0..height { pixels.push((x * 16 + y).to_u8()) }
+    }
+    resources.art.Tile { width, height, animation: 0, pixels }
+}
+
+priv fn numbered_tiles(number: u16) -> Tiles {
+    let tiles = Tiles.new()
+    tiles.put(number, numbered(8, 16))
+    tiles
+}
+
+/// The right wall of the square, tile 31, is seen from its middle at depth 100. It is 200 units long
+/// and 1,600 high. With repeat 1 across, it shows 8 pixels, each 25 units wide: 50 pixels of the
+/// view. With repeat 16 upwards, a pixel is 128 height units: 8 units, 19.2 pixels of the view.
+priv fn one_wall(flags: u16, x_offset: u8, y_offset: u8) -> resources.map.Map {
+    let map = square()
+    map.walls[1] = resources.map.Wall { x_repeat: 1, y_repeat: 16, flags, x_offset, y_offset, ..map.walls[1] }
+    map
+}
+
+/// The colors in the view, 400 by 300, 10 pixels from the top and left ends of the wall, and one
+/// picture pixel further each way.
+priv fn first_colors(map: resources.map.Map) -> [u8; 3] {
+    let picture = draw(map, numbered_tiles(31), looking(0.0), 400, 300)
+    [at(picture, 10, 40), at(picture, 60, 40), at(picture, 10, 59)]
+}
+
+test "a picture starts at the wall's start and at the ceiling" {
+    assert first_colors(one_wall(0, 0, 0)) == [0x00, 0x10, 0x01]
+}
+
+test "offsets move the picture" {
+    // 2 pixels across, and a quarter of its 16 rows upwards.
+    assert first_colors(one_wall(0, 2, 64)) == [0x24, 0x34, 0x25]
+}
+
+test "flips turn the picture around" {
+    assert first_colors(one_wall(resources.map.Wall.FLIP_X, 0, 0)) == [0x70, 0x60, 0x71]
+    // Rows count backwards from the ceiling: -0.5 and -1.5 are rows 15 and 14.
+    assert first_colors(one_wall(resources.map.Wall.FLIP_Y, 0, 0)) == [0x0f, 0x1f, 0x0e]
+}
+
+test "a picture aligned at the bottom hangs from the floor" {
+    let map = one_wall(resources.map.Wall.ALIGN_BOTTOM, 0, 0)
+    // The ceiling is now 3 and a half pixels lower, but the floor stays.
+    map.sectors[0].ceiling.z = -800 + 448
+    let picture = draw(map, numbered_tiles(31), looking(0.0), 400, 300)
+    // The floor's edge is row 270; the last pixel above it is the picture's last row.
+    assert at(picture, 10, 269) == 0x0f && at(picture, 10, 245) == 0x0e
+}
+
+test "pictures repeat" {
+    let map = one_wall(0, 0, 0)
+    map.walls[1].x_repeat = 2
+    assert first_colors(map)[1] == 0x20
+    let picture = draw(map, numbered_tiles(31), looking(0.0), 400, 300)
+    assert at(picture, 210, 40) == 0x00
+}
+
+/// The two rooms, seen through the wall that joins them. The opening reaches from row 90 to 210.
+priv fn step_colors(map: resources.map.Map, tile: u16) -> (u8, u8) {
+    let picture = draw(map, numbered_tiles(tile), looking(0.0), 400, 300)
+    (at(picture, 10, 80), at(picture, 10, 215))
+}
+
+test "steps hang their pictures from the opening" {
+    let map = two_rooms()
+    map.walls[1] = resources.map.Wall { x_repeat: 1, y_repeat: 16, ..map.walls[1] }
+    // Above, half a pixel over the opening is the last row. Below, the first one starts there.
+    assert step_colors(map, 31) == (0x0f, 0x00)
+    // Aligned, both hang from the ceiling: 9.5 * 0.2734 rows are 2, 184.5 * 0.0521 are 9.
+    map.walls[1].flags = resources.map.Wall.ALIGN_BOTTOM
+    assert step_colors(map, 31) == (0x02, 0x09)
+}
+
+test "a step can take its look from the other side" {
+    let map = two_rooms()
+    map.walls[1] = resources.map.Wall { x_repeat: 1, y_repeat: 16, flags: resources.map.Wall.SWAP_BOTTOM, ..map.walls[1] }
+    // The other side is wall 7 with tile 37. Only the part below the opening changes.
+    assert step_colors(map, 37).1 == 0x00
+    assert step_colors(map, 31) == (0x0f, 38)
+    map.walls[1].next_wall = .Some(99)
+    assert step_colors(map, 31).1 == 0x00
+}
+
+test "lists the tiles of a map" {
+    let map = two_rooms()
+    assert tiles_of(map) == [10, 20, 30, 31, 32, 33, 34, 35, 36, 37]
+    map.walls[0].flags = resources.map.Wall.ONE_WAY
+    assert tiles_of(map).view_of()[10..] == [200u16]
+}

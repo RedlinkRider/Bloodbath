@@ -57,7 +57,7 @@ priv struct Gap { top: i64, bottom: i64 }
 priv struct Hit { wall: resources.map.Wall, end: resources.map.Wall, depth: f64, along: f64 }
 
 /// Draws the view. In a picture of 4 by 3 it spans 90 degrees sideways; a wider one shows more.
-pub fn draw(map: resources.map.Map, eye: Eye, width: u32, height: u32) -> Picture
+pub fn draw(map: resources.map.Map, tiles: Tiles, eye: Eye, width: u32, height: u32) -> Picture
     requires width > 0 && height > 0
 {
     let turn = eye.angle * std.f64.PI / 1024.0
@@ -75,12 +75,12 @@ pub fn draw(map: resources.map.Map, eye: Eye, width: u32, height: u32) -> Pictur
     let pixels = Vec.with_capacity<u8>(count)
     for _ in 0..count { pixels.push(0) }
     let picture = Picture { width, height, pixels, holes: 0 }
-    for column in 0..width { draw_column(mut picture, map, lens, column) }
+    for column in 0..width { draw_column(mut picture, map, tiles, lens, column) }
     picture
 }
 
 /// Follows one ray from sector to sector.
-priv fn draw_column(mut picture: Picture, map: resources.map.Map, lens: Lens, column: u32) {
+priv fn draw_column(mut picture: Picture, map: resources.map.Map, tiles: Tiles, lens: Lens, column: u32) {
     let aside = (column.to_f64() + COLUMN_MIDDLE - lens.middle_x) / lens.scale_x
     let ray = Ray {
         x: lens.eye.x,
@@ -97,18 +97,16 @@ priv fn draw_column(mut picture: Picture, map: resources.map.Map, lens: Lens, co
         let sector = map.sectors[here.to_u64()]
         let .Some(hit) = leave(ray, map, sector, depth) else { break }
         depth = hit.depth
-        let behind = next_sector(map, hit.wall)
-        gap = draw_sector(mut picture, map, lens, ray, column, gap, sector, hit, behind)
+        gap = draw_sector(mut picture, map, tiles, lens, ray, column, gap, sector, hit)
+        if gap.top >= gap.bottom { return }
         let .Some(next) = hit.wall.next_sector else { return }
-        if behind is .None { return }
         here = next
     }
     if gap.top < gap.bottom { picture.holes += (gap.bottom - gap.top).to_u64() }
 }
 
-/// The sector one sees through a wall, or `.None` if the wall hides it.
+/// The sector behind a wall, or `.None` behind a solid one.
 priv fn next_sector(map: resources.map.Map, wall: resources.map.Wall) -> Option<resources.map.Sector> {
-    if wall.has(resources.map.Wall.ONE_WAY) { return .None }
     let .Some(number) = wall.next_sector else { return .None }
     if number.to_u64() < map.sectors.len() { .Some(map.sectors[number.to_u64()]) } else { .None }
 }
@@ -117,24 +115,26 @@ priv fn next_sector(map: resources.map.Map, wall: resources.map.Wall) -> Option<
 priv fn draw_sector(
     mut picture: Picture,
     map: resources.map.Map,
+    tiles: Tiles,
     lens: Lens,
     ray: Ray,
     column: u32,
     gap: Gap,
     sector: resources.map.Sector,
     hit: Hit,
-    behind: Option<resources.map.Sector>,
 ) -> Gap {
     let x = ray.x + ray.step_x * hit.depth
     let y = ray.y + ray.step_y * hit.depth
     // Rows where the ceiling ends and the floor starts, kept inside the gap and in this order.
     let ceiling = lens.row(height_at(map, sector, sector.ceiling, x, y), hit.depth, gap.top, gap.bottom)
     let floor = lens.row(height_at(map, sector, sector.floor, x, y), hit.depth, ceiling, gap.bottom)
-    let color = flat_color(hit.wall.picture)
+    let behind = next_sector(map, hit.wall)
 
-    let .Some(next) = behind else {
+    let through = if hit.wall.has(resources.map.Wall.ONE_WAY) { Option<resources.map.Sector>.None } else { behind }
+    let .Some(next) = through else {
         fill(mut picture, column, gap.top, ceiling, flat_color(sector.ceiling.picture))
-        fill(mut picture, column, ceiling, floor, color)
+        let look = wall_look(map, sector, behind, hit, .Whole)
+        fill_wall(mut picture, tiles, lens, column, hit.depth, ceiling, floor, look)
         fill(mut picture, column, floor, gap.bottom, flat_color(sector.floor.picture))
         return Gap { top: gap.bottom, bottom: gap.bottom }
     }
@@ -147,13 +147,15 @@ priv fn draw_sector(
         open.top = gap.top
     } else {
         fill(mut picture, column, gap.top, ceiling, flat_color(sector.ceiling.picture))
-        fill(mut picture, column, ceiling, open.top, color)
+        let look = wall_look(map, sector, behind, hit, .Above)
+        fill_wall(mut picture, tiles, lens, column, hit.depth, ceiling, open.top, look)
     }
     if sector.floor.has(resources.map.Surface.SKY) && next.floor.has(resources.map.Surface.SKY) {
         open.bottom = gap.bottom
     } else {
         open.bottom = std.num.max(open.bottom, open.top)
-        fill(mut picture, column, open.bottom, floor, color)
+        let look = wall_look(map, sector, behind, hit, .Below)
+        fill_wall(mut picture, tiles, lens, column, hit.depth, open.bottom, floor, look)
         fill(mut picture, column, floor, gap.bottom, flat_color(sector.floor.picture))
     }
     open
@@ -169,7 +171,13 @@ priv fn Lens.row(l: Lens, z: f64, depth: f64, least: i64, most: i64) -> i64 {
     std.num.clamp((row - 0.5).ceil().to_i64(), least, most)
 }
 
-/// A color that tells tiles apart, for want of their pictures. TODO: draw the tiles.
+/// The height at the middle of a row at this depth.
+priv fn height_of_row(l: Lens, row: i64, depth: f64) -> f64 {
+    l.eye.z + (row.to_f64() + 0.5 - l.middle_y) / l.scale_y * depth * Z_PER_UNIT
+}
+
+/// A color that tells tiles apart, for want of their pictures. TODO: draw floors and ceilings with
+/// their tiles.
 priv fn flat_color(tile: u16) -> u8 { (tile % 251 + 1).to_u8() }
 
 /// Colors the rows of a column from `from` up to but not including `to`.

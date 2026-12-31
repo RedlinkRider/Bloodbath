@@ -65,10 +65,15 @@ priv fn two_rooms() -> resources.map.Map {
 
 priv fn looking(angle: f64) -> Eye { Eye { x: 0.0, y: 0.0, z: 0.0, angle, sector: 0 } }
 
+/// Without pictures, so that every tile shows its flat color.
+priv fn draw_flat(map: resources.map.Map, eye: Eye, width: u32, height: u32) -> Picture {
+    draw(map, Tiles.new(), eye, width, height)
+}
+
 priv fn at(picture: Picture, x: u64, y: u64) -> u8 { picture.pixels[y * picture.width.to_u64() + x] }
 
 test "a room shows ceiling, wall and floor" {
-    let picture = draw(square(), looking(0.0), 400, 300)
+    let picture = draw_flat(square(), looking(0.0), 400, 300)
     // At depth 100 the edges are 50 units away: 50 * 240 / 100 = 120 pixels from the middle.
     assert at(picture, 200, 29) == CEILING
     assert at(picture, 200, 30) == 32
@@ -79,25 +84,25 @@ test "a room shows ceiling, wall and floor" {
 
 test "turning clockwise shows the next wall, and the view is not mirrored" {
     for quarter in 0u8..4 {
-        let picture = draw(square(), looking(quarter.to_f64() * 512.0), 400, 300)
+        let picture = draw_flat(square(), looking(quarter.to_f64() * 512.0), 400, 300)
         // Walls are top, right, bottom, left, and angle 0 looks right.
         assert at(picture, 200, 150) == 31 + (quarter + 1) % 4
     }
-    let half_right = draw(square(), looking(256.0), 400, 300)
+    let half_right = draw_flat(square(), looking(256.0), 400, 300)
     assert at(half_right, 199, 150) == 32
     assert at(half_right, 201, 150) == 33
 }
 
 test "four by three spans 90 degrees, and wider pictures show more" {
-    let narrow = draw(square(), looking(0.0), 400, 300)
+    let narrow = draw_flat(square(), looking(0.0), 400, 300)
     assert at(narrow, 0, 150) == 32 && at(narrow, 399, 150) == 32
-    let wide = draw(square(), looking(0.0), 534, 300)
+    let wide = draw_flat(square(), looking(0.0), 534, 300)
     assert at(wide, 266, 150) == 32
     assert at(wide, 0, 150) == 31 && at(wide, 533, 150) == 33
 }
 
 test "a portal shows the room behind it between its steps" {
-    let picture = draw(two_rooms(), looking(0.0), 400, 300)
+    let picture = draw_flat(two_rooms(), looking(0.0), 400, 300)
     // The first room ends 120 pixels from the middle, the opening 25 * 240 / 100 = 60, and the
     // far wall 25 * 240 / 200 = 30.
     let column: Vec<u8> = []
@@ -109,7 +114,7 @@ test "a portal shows the room behind it between its steps" {
 test "a closed door hides what is behind" {
     let map = two_rooms()
     map.sectors[1].ceiling.z = 400
-    let picture = draw(map, looking(0.0), 400, 300)
+    let picture = draw_flat(map, looking(0.0), 400, 300)
     assert at(picture, 200, 100) == 32 && at(picture, 200, 260) == 32
     assert picture.holes == 0
 }
@@ -117,7 +122,8 @@ test "a closed door hides what is behind" {
 test "a one-way wall hides what is behind" {
     let map = two_rooms()
     map.walls[1].flags = resources.map.Wall.ONE_WAY
-    assert at(draw(map, looking(0.0), 400, 300), 200, 150) == 32
+    // It shows its cover picture.
+    assert at(draw_flat(map, looking(0.0), 400, 300), 200, 150) == 201
 }
 
 test "between two skies there is no edge" {
@@ -125,7 +131,7 @@ test "between two skies there is no edge" {
     map.sectors[0].ceiling.flags = resources.map.Surface.SKY
     map.sectors[1].ceiling.flags = resources.map.Surface.SKY
     map.sectors[1].ceiling.picture = 12
-    let picture = draw(map, looking(0.0), 400, 300)
+    let picture = draw_flat(map, looking(0.0), 400, 300)
     for row in [0u64, 29, 60, 100] { assert at(picture, 200, row) == 13 }
     assert picture.holes == 0
 }
@@ -154,7 +160,7 @@ priv fn pillar() -> resources.map.Map {
 }
 
 test "a loop inside a sector hides what is behind it" {
-    let picture = draw(pillar(), looking(0.0), 400, 300)
+    let picture = draw_flat(pillar(), looking(0.0), 400, 300)
     assert at(picture, 200, 150) == 35
     // It is 10 units wide on each side at depth 40: 50 pixels.
     assert at(picture, 151, 150) == 35 && at(picture, 149, 150) == 32
@@ -177,7 +183,7 @@ test "standing on a wall and looking along it leaves no holes" {
         // On the solid top wall, and in the middle of the doorway.
         for place in [(0.0f64, -100.0f64), (100.0, 0.0)] {
             let eye = Eye { x: place.0, y: place.1, z: 0.0, angle, sector: 0 }
-            assert draw(two_rooms(), eye, 401, 301).holes == 0
+            assert draw_flat(two_rooms(), eye, 401, 301).holes == 0
         }
     }
 }
@@ -186,7 +192,7 @@ test "rooms may overlap in the plan" {
     let map = two_rooms()
     // A third room in the place of the second, which nothing leads to.
     add_room(mut map, 90, -100, 150, 100, -800, 800)
-    assert draw(map, looking(0.0), 400, 300).pixels == draw(two_rooms(), looking(0.0), 400, 300).pixels
+    assert draw_flat(map, looking(0.0), 400, 300).pixels == draw_flat(two_rooms(), looking(0.0), 400, 300).pixels
 }
 
 test "finds the sector around a place" {
@@ -204,9 +210,9 @@ test "finds the sector around a place" {
 test "a map that ends without a wall leaves holes and nothing worse" {
     let map = square()
     map.walls[1].next_in_loop = 99
-    let picture = draw(map, looking(0.0), 400, 300)
+    let picture = draw_flat(map, looking(0.0), 400, 300)
     assert picture.holes == 400 * 300
-    assert draw(empty_map(), looking(0.0), 4, 3).holes == 12
+    assert draw_flat(empty_map(), looking(0.0), 4, 3).holes == 12
 }
 
 /// Damaged links, places and heights may spoil the picture, but never trap or hang.
@@ -233,7 +239,7 @@ test "survives damaged maps" (seed: u64, mut t: std.Tape) {
         }
     }
     let eye = Eye { sector: t.pick(3).to_u16(), ..looking(t.pick(2048).to_f64()) }
-    let picture = draw(map, eye, 16, 9)
+    let picture = draw_flat(map, eye, 16, 9)
     assert picture.pixels.len() == 16 * 9
     assert picture.holes <= 16 * 9
 }
