@@ -1,0 +1,71 @@
+/// The sprites and pictures here are made up. `sprite_at` is in `sprite_tests.blood`.
+namespace render
+
+/// Views of two frames each, from tile 50 on.
+priv fn views(kind: u32, count: u16) -> Paint {
+    let paint = Paint.new()
+    for number in 0..count {
+        paint.put_tile(PICTURE + number * 2, resources.art.Tile { width: 1, height: 1, animation: kind << 28 | 1, pixels: [0] })
+    }
+    paint
+}
+
+/// What one sees of a sprite that looks along the x axis, from eight places clockwise around it.
+priv fn sides(paint: Paint, sprite: resources.map.Sprite) -> Vec<(u16, bool)> {
+    let seen: Vec<(u16, bool)> = []
+    for place in [(9.0f64, 0.0f64), (9.0, 9.0), (0.0, 9.0), (-9.0, 9.0), (-9.0, 0.0), (-9.0, -9.0), (0.0, -9.0), (9.0, -9.0)] {
+        let side = shown_side(square(), paint, Eye { x: place.0, y: place.1, ..looking(0.0) }, sprite)
+        seen.push((side.picture, side.flip_x))
+    }
+    seen
+}
+
+test "five views serve for eight sides" {
+    let sprite = sprite_at(0, 0, 0)
+    assert sides(views(1, 5), sprite) ==
+        [(50u16, false), (52, false), (54, false), (56, false), (58, false), (56, true), (54, true), (52, true)]
+    // The side decides alone, whatever the map says.
+    sprite.flags |= resources.map.Sprite.FLIP_X
+    assert sides(views(1, 5), sprite)[0] == (50, false)
+}
+
+test "each side reaches an eighth of a turn" {
+    let sprite = sprite_at(0, 0, 0)
+    for y in [-3.0f64, 3.0] { assert octant_of(Eye { x: 9.0, y, ..looking(0.0) }, sprite) == 0 }
+    assert octant_of(Eye { x: 9.0, y: 5.0, ..looking(0.0) }, sprite) == 1
+    assert octant_of(Eye { x: 9.0, y: -5.0, ..looking(0.0) }, sprite) == 7
+}
+
+test "eight views go around" {
+    let sprite = resources.map.Sprite { angle: 512, ..sprite_at(0, 0, 0) }
+    let numbers: Vec<u16> = []
+    for side in sides(views(2, 8), sprite) { numbers.push(side.0) }
+    assert numbers == [62, 64, 50, 52, 54, 56, 58, 60]
+}
+
+test "a thing in the air has its own picture" {
+    let sprite = resources.map.Sprite { flags: 0, z: 1000, ..sprite_at(0, 0, 0) }
+    assert sides(views(3, 2), sprite)[0].0 == 50
+    sprite.z = 900
+    assert sides(views(3, 2), sprite)[0].0 == 52
+}
+
+test "switches show their position" {
+    let paint = views(0, 4)
+    let extra = resources.map.SpriteExtra { state: true, absent_at: 0, absent_alone: false, data1: 3 }
+    let sprite = resources.map.Sprite { kind: SWITCH_TOGGLE, extra: .Some(extra), ..sprite_at(0, 0, 0) }
+    assert sides(paint, sprite)[0].0 == 52
+    sprite.kind = SWITCH_COMBINATION
+    assert sides(paint, sprite)[0].0 == 56
+    sprite.kind = 0
+    assert sides(paint, sprite)[0].0 == 50
+}
+
+test "lists the views still missing, one step at a time" {
+    let map = with_sprite(square(), sprite_at(0, 0, 0))
+    assert missing_views(map, Paint.new()) == []
+    assert missing_views(map, views(1, 1)) == [52]
+    assert missing_views(map, views(1, 3)) == [56]
+    assert missing_views(map, views(1, 5)) == []
+    assert missing_views(map, views(0, 1)) == []
+}

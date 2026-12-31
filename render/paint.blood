@@ -63,7 +63,7 @@ priv fn step_at(map: resources.map.Map, sector: resources.map.Sector, shade: i8,
 }
 
 /// The numbers of the tiles on a map's walls, floors, ceilings and sprites and in its sky, each once,
-/// in rising order.
+/// in rising order. `missing_views` gives the rest.
 pub fn tiles_of(map: resources.map.Map) -> Vec<u16> {
     let numbers: Vec<u16> = []
     for sector in map.sectors {

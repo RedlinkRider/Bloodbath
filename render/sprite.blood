@@ -62,13 +62,14 @@ priv fn order(a: Thing, b: Thing) -> Ordering {
 priv fn facing_thing(map: resources.map.Map, paint: Paint, lens: Lens, sprite: resources.map.Sprite, number: u16) -> Option<Thing> {
     let depth = depth_of(lens, sprite.x, sprite.y)
     if depth <= NEAREST { return .None }
-    let .Some(tile) = tile_of(paint, sprite.picture) else { return .None }
+    let shown = shown_side(map, paint, lens.eye, sprite)
+    let .Some(tile) = tile_of(paint, shown.picture) else { return .None }
     let sector = map.sectors[number.to_u64()]
 
     let columns_per_pixel = sprite.x_repeat.to_f64() / 4.0 * FACING_WIDTH * lens.scale_x / depth
     let x_offset = tile.x_offset().to_i64() + sprite.x_offset.to_i64()
     let middle = lens.middle_x + side_of(lens, sprite.x, sprite.y) / depth * lens.scale_x
-    let pixels_left = (tile.width / 2).to_i64() + if sprite.has(resources.map.Sprite.FLIP_X) { -x_offset } else { x_offset }
+    let pixels_left = (tile.width / 2).to_i64() + if shown.flip_x { -x_offset } else { x_offset }
 
     let z_per_pixel = sprite.y_repeat.to_f64() * 4.0
     let top = sprite.z.to_f64() - pixels_above(sprite, tile).to_f64() * z_per_pixel
@@ -78,8 +79,8 @@ priv fn facing_thing(map: resources.map.Map, paint: Paint, lens: Lens, sprite: r
         y: sprite.y,
         depth,
         apart: std.num.max((top + half - lens.eye.z).abs() - half, 0.0),
-        picture: sprite.picture,
-        flip_x: sprite.has(resources.map.Sprite.FLIP_X),
+        picture: shown.picture,
+        flip_x: shown.flip_x,
         flip_y: sprite.has(resources.map.Sprite.FLIP_Y),
         left: middle - pixels_left.to_f64() * columns_per_pixel,
         columns_per_pixel,

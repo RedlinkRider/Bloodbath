@@ -1,0 +1,87 @@
+/// Chooses which picture of a sprite one sees. As in `viewProcessSprites` of NBlood.
+namespace render
+
+/// The picture of a sprite from one place.
+@derive(Copy, Eq, Show)
+priv struct Side { picture: u16, flip_x: bool }
+
+priv fn shown_side(map: resources.map.Map, paint: Paint, eye: Eye, sprite: resources.map.Sprite) -> Side {
+    let side = Side { picture: sprite.picture, flip_x: sprite.has(resources.map.Sprite.FLIP_X) }
+    let .Some(tile) = tile_of(paint, sprite.picture) else { return side }
+    let further = match tile.views() {
+        .One => switch_position(sprite),
+        .Five => {
+            let octant = octant_of(eye, sprite)
+            side.flip_x = octant > 4
+            if octant > 4 { 8 - octant } else { octant }
+        },
+        .Eight => octant_of(eye, sprite),
+        .OffGround => if hangs_in_air(map, tile, sprite) { 1 } else { 0 },
+        // TODO: draw 3D models. Their pictures stand in for them.
+        .Model | .TurningModel => 0,
+    }
+    for _ in 0..further {
+        let .Some(now) = tile_of(paint, side.picture) else { break }
+        side.picture = next_view(side.picture, now)
+    }
+    side
+}
+
+/// The first tile after an animation, where the next view starts.
+priv fn next_view(number: u16, tile: resources.art.Tile) -> u16 {
+    std.num.min(number.to_u32() + tile.frames().to_u32(), 0xffff).to_u16()
+}
+
+/// From which eighth one sees a sprite: 0 from its front, then on clockwise as seen from above.
+priv fn octant_of(eye: Eye, sprite: resources.map.Sprite) -> u16 {
+    let toward = (eye.y - sprite.y.to_f64()).atan2(eye.x - sprite.x.to_f64()) * 1024.0 / std.f64.PI
+    ((toward - sprite.angle.to_f64() + 128.0) / 256.0).floor().to_i64().rem_floor(8).to_u16()
+}
+
+/// Types of switches. A combination switch shows as many positions as its number says.
+priv const SWITCH_TOGGLE: i16 = 20
+priv const SWITCH_ONE_WAY: i16 = 21
+priv const SWITCH_COMBINATION: i16 = 22
+
+priv fn switch_position(sprite: resources.map.Sprite) -> u16 {
+    let .Some(extra) = sprite.extra else { return 0 }
+    match sprite.kind {
+        SWITCH_TOGGLE | SWITCH_ONE_WAY => if extra.state { 1 } else { 0 },
+        SWITCH_COMBINATION => std.num.max(extra.data1, 0).to_u16(),
+        _ => 0,
+    }
+}
+
+priv fn hangs_in_air(map: resources.map.Map, tile: resources.art.Tile, sprite: resources.map.Sprite) -> bool {
+    let .Some(number) = sprite.sector else { return false }
+    if number.to_u64() >= map.sectors.len() { return false }
+    let sector = map.sectors[number.to_u64()]
+    let below = (tile.height.to_i64() - pixels_above(sprite, tile)).to_f64() * sprite.y_repeat.to_f64() * 4.0
+    height_at(map, sector, sector.floor, sprite.x.to_f64(), sprite.y.to_f64()) > sprite.z.to_f64() + below
+}
+
+/// The tiles that sprites show from other sides, or in another state, and that `paint` does not have.
+/// Only a tile's own picture tells where its next view starts, so ask again once these are added.
+pub fn missing_views(map: resources.map.Map, paint: Paint) -> Vec<u16> {
+    let numbers: Vec<u16> = []
+    for sprite in map.sprites {
+        if !sprite.is_seen() { continue }
+        let .Some(first) = tile_of(paint, sprite.picture) else { continue }
+        let further = match first.views() {
+            .One => switch_position(sprite),
+            .Five => 4,
+            .Eight => 7,
+            .OffGround => 1,
+            .Model | .TurningModel => 0,
+        }
+        let number = sprite.picture
+        for _ in 0..further {
+            let .Some(tile) = tile_of(paint, number) else { numbers.push(number); break }
+            number = next_view(number, tile)
+        }
+        if tile_of(paint, number) is .None { numbers.push(number) }
+    }
+    numbers.sort()
+    numbers.dedup()
+    numbers
+}

@@ -31,12 +31,22 @@ priv fn save_view(game: str, name: str, out: str, options: ViewOptions) needs { 
     if picture.holes > 0 { print("${picture.holes} pixels show nothing: the map has no wall there\n")? }
 }
 
-/// The pictures and shade tables that a map's walls, floors and ceilings need.
+/// The pictures and shade tables that a map needs.
 priv fn read_paint(game: str, map: resources.map.Map) -> render.Paint needs { std.sys.Fs } fails { Failure } {
     let files = open_tiles(game)?
     let paint = render.Paint.new()
-    for number in render.tiles_of(map) {
-        if move read_tile(files, number.to_u32())? is .Some(tile) { paint.put_tile(number, move tile) }
+    let wanted = render.tiles_of(map)
+    while true {
+        let found = false
+        for number in wanted {
+            if move read_tile(files, number.to_u32())? is .Some(tile) {
+                paint.put_tile(number, move tile)
+                found = true
+            }
+        }
+        // What is still missing after a round that found nothing is not in the files.
+        if !found { break }
+        wanted = render.missing_views(map, paint)
     }
     for i in 0..resources.shade.NAMES.len() {
         let name = resources.shade.NAMES[i]

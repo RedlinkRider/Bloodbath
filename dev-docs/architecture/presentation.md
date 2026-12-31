@@ -53,6 +53,8 @@ Decided on 2026-12-31. For each column of the picture a ray leaves the eye. In e
 
 Sprites that face the viewer are drawn after the rooms, from far to near, together with the covers of masked walls. In each column a sprite shows in the rows that the last wall in front of it leaves open. Whether a wall is in front is decided for the sprite's place, not for each pixel, as in the original. A distance per pixel would be simpler, but would cut sprites in half where they stand close to a slanted wall, and make pictures that lie on a floor flicker with it. References: `renderDrawMasks`, `classicDrawSprite` and `viewProcessSprites` in NBlood.
 
+Many things have a picture for each of eight sides, or for five of them, whose mirror images serve for the rest. Others depend on their state, such as switches. The next view starts after the frames of the one before, so its number is known only once that tile is loaded.
+
 ### Masked walls
 
 While the rooms are drawn, each column notes the walls its ray reached and which rows stay open past each. Afterwards the covers of masked walls are drawn from far to near, each within the rows left open there. Pixels of color 255 are left out. Reference: `renderDrawMaskedWall` in NBlood.
