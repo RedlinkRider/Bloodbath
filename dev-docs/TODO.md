@@ -30,6 +30,9 @@ Work through these in order. Expand a step only when it becomes active.
 Linux with Wayland only for now. Direction, restrictions and trial results: [Presentation](architecture/presentation.md#platform).
 
 - [ ] Catch the mouse and add fullscreen. Both need a change in `bwl`: propose it to its author, or keep our own copy.
+- [ ] Make `bloodbath dev fly` less clunky, as the owner asked after trying it.
+  - [ ] Look around with the mouse without holding a button. Needs the mouse caught, see above.
+  - [ ] Add a noclip key, to fly through walls, floors and ceilings. Decide what to show while the eye is outside every room, where there is nothing to draw from.
 - [ ] Try `blood-gamepad` with a real controller.
 - [ ] Play a test tone without a C library. No such Blood package was found.
 
